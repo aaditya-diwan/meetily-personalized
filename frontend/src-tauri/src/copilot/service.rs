@@ -63,6 +63,8 @@ pub struct CopilotStatus {
     pub model: ModelChoice,
     pub health: ClaudeHealth,
     pub busy: bool,
+    /// The current recording is a scratch session (nothing is saved).
+    pub scratch: bool,
 }
 
 #[derive(Default)]
@@ -75,6 +77,7 @@ pub struct CopilotState {
     transcript: Mutex<Vec<TranscriptLine>>,
     workdir: Mutex<Option<PathBuf>>,
     ask_previous_window: Mutex<Option<isize>>,
+    scratch: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -91,6 +94,7 @@ fn status<R: Runtime>(app: &AppHandle<R>) -> CopilotStatus {
         model,
         health,
         busy: state.busy.load(Ordering::SeqCst),
+        scratch: state.scratch.load(Ordering::SeqCst),
     }
 }
 
@@ -183,8 +187,15 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
 
     // A new meeting: new session, no earlier answers, fresh health check, warm process.
     let handle = app.clone();
-    app.listen("recording-started", move |_| {
-        lock(&handle.state::<CopilotState>().transcript).clear();
+    app.listen("recording-started", move |event| {
+        let scratch = serde_json::from_str::<serde_json::Value>(event.payload())
+            .ok()
+            .and_then(|payload| payload.get("scratch").and_then(|v| v.as_bool()))
+            .unwrap_or(false);
+        let state = handle.state::<CopilotState>();
+        lock(&state.transcript).clear();
+        state.scratch.store(scratch, Ordering::SeqCst);
+        announce_status(&handle);
         let handle = handle.clone();
         tauri::async_runtime::spawn(async move {
             if let Some(manager) = handle.state::<CopilotState>().manager.lock().await.as_mut() {
@@ -195,9 +206,16 @@ pub fn setup<R: Runtime>(app: &AppHandle<R>) {
         });
     });
 
-    // The meeting ended: stop the process; the transcript stays until the next meeting.
+    // The meeting ended: stop the process and go back to the default profile. The transcript
+    // stays for questions until the next meeting, except after a scratch session.
     let handle = app.clone();
     app.listen("recording-stopped", move |_| {
+        let state = handle.state::<CopilotState>();
+        if state.scratch.swap(false, Ordering::SeqCst) {
+            lock(&state.transcript).clear();
+        }
+        announce_status(&handle);
+        super::context_commands::reset_for_next_meeting(&handle);
         let handle = handle.clone();
         tauri::async_runtime::spawn(async move {
             if let Some(manager) = handle.state::<CopilotState>().manager.lock().await.as_mut() {
@@ -262,6 +280,7 @@ async fn warm_up<R: Runtime>(app: &AppHandle<R>) {
     let model = *lock(&state.model);
     let mut guard = state.manager.lock().await;
     let manager = guard.get_or_insert_with(|| SessionManager::new(launcher(app), model));
+    manager.set_context(super::context_commands::session_context(app));
     manager.set_model(model);
     if let Err(failure) = manager.warm_up() {
         set_health(app, health_after(&Err(failure)));
@@ -300,6 +319,8 @@ pub async fn run_request<R: Runtime>(app: AppHandle<R>, request: Request) {
     let outcome = {
         let mut guard = state.manager.lock().await;
         let manager = guard.get_or_insert_with(|| SessionManager::new(launcher(&app), model));
+        // Re-applied every time; only a changed profile or file list restarts the session.
+        manager.set_context(super::context_commands::session_context(&app));
         manager.set_model(model);
         manager
             .request(&request, &window, |delta| {

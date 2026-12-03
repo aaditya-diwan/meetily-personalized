@@ -15,6 +15,7 @@ import {
   failureMessage,
   healthMessage,
 } from '@/lib/copilot'
+import type { ContextOverview } from '@/lib/meetingContext'
 
 const TONE_CLASS = { ok: 'text-emerald-300', warn: 'text-amber-300', danger: 'text-red-300' } as const
 
@@ -27,6 +28,7 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
   const [status, setStatus] = useState<CopilotStatus | null>(null)
   const [askOpen, setAskOpen] = useState(false)
   const [question, setQuestion] = useState('')
+  const [profile, setProfile] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const activeRef = useRef(active)
   activeRef.current = active
@@ -35,7 +37,11 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
 
   useEffect(() => {
     invoke<CopilotStatus>('copilot_get_status').then(setStatus).catch(() => undefined)
+    const showProfile = (overview: ContextOverview) =>
+      setProfile(overview.profiles.find(p => p.name === overview.selection.profile)?.title ?? null)
+    invoke<ContextOverview>('copilot_context_get').then(showProfile).catch(() => undefined)
     const unlisteners = [
+      listen<ContextOverview>('copilot-context-changed', event => showProfile(event.payload)),
       listen<ReplyEvent>('copilot-reply', event => {
         setSuggestions(current => applyReplyEvent(current, event.payload, activeRef.current))
       }),
@@ -100,7 +106,14 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
             {choice.label}
           </button>
         ))}
-        <span className="ml-auto">{status?.busy ? 'Answering…' : 'Ctrl+Alt+S suggest · Ctrl+Alt+A ask'}</span>
+        {status?.scratch && (
+          <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-amber-200" title="Nothing from this session is saved">
+            Scratch
+          </span>
+        )}
+        <span className="ml-auto truncate" title={profile ? `Profile: ${profile}` : 'No profile'}>
+          {status?.busy ? 'Answering…' : profile ?? 'No profile'}
+        </span>
       </div>
 
       {health && <p className={`border-b border-white/10 px-3 py-1 text-[0.8em] ${TONE_CLASS[health.tone]}`}>{health.text}</p>}

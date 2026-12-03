@@ -7,6 +7,7 @@ import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
 import { storageService } from '@/services/storageService';
 import { transcriptService } from '@/services/transcriptService';
+import { isScratchSession, shouldSaveMeeting } from '@/lib/meetingContext';
 
 interface UseRecordingStopReturn {
   handleRecordingStop: (callApi: boolean) => Promise<void>;
@@ -224,7 +225,8 @@ export function useRecordingStop(
       // Save to SQLite
       // NOTE: enabled to save COMPLETE transcripts after frontend receives all updates
       // This ensures user sees all transcripts streaming in before database save
-      if (isCallApi && transcriptionComplete == true) {
+      const scratch = isScratchSession();
+      if (shouldSaveMeeting(isCallApi, transcriptionComplete, scratch)) {
 
         setStatus(RecordingStatus.SAVING, 'Saving meeting to database...');
 
@@ -317,6 +319,11 @@ export function useRecordingStop(
           });
           throw saveError;
         }
+      } else if (scratch) {
+        // Scratch session: nothing is saved, and the transcript goes too.
+        clearTranscripts();
+        setStatus(RecordingStatus.IDLE);
+        toast.success('Scratch session ended', { description: 'Nothing was saved.' });
       } else {
         // No save needed, go back to IDLE
         setStatus(RecordingStatus.IDLE);

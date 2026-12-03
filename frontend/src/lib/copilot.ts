@@ -21,6 +21,8 @@ export interface CopilotStatus {
   model: ModelChoice;
   health: ClaudeHealth;
   busy: boolean;
+  /** The current recording is a scratch session: nothing is saved. */
+  scratch: boolean;
 }
 
 export type ReplyEvent = { id: number; question: string } & (

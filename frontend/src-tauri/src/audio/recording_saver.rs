@@ -68,6 +68,7 @@ pub struct RecordingSaver {
     meeting_name: Option<String>,
     metadata: Option<MeetingMetadata>,
     transcript_segments: Arc<Mutex<Vec<TranscriptSegment>>>,
+    scratch: bool,
 }
 
 impl RecordingSaver {
@@ -77,7 +78,13 @@ impl RecordingSaver {
             meeting_name: None,
             metadata: None,
             transcript_segments: Arc::new(Mutex::new(Vec::new())),
+            scratch: false,
         }
+    }
+
+    /// A scratch session (Meeting Copilot Phase 5) creates no meeting folder and writes nothing.
+    pub fn set_scratch(&mut self, scratch: bool) {
+        self.scratch = scratch;
     }
 
     /// Set the meeting name for this recording session
@@ -166,6 +173,10 @@ impl RecordingSaver {
 
     /// Same as `start`, with the base recordings folder supplied by the caller.
     pub(crate) fn start_in(&mut self, base_folder: PathBuf) {
+        if self.scratch {
+            info!("Starting scratch session: no meeting folder");
+            return;
+        }
         info!("Starting recording without audio saving (transcripts only)");
         if let Some(name) = self.meeting_name.clone() {
             match self.initialize_meeting_folder(&base_folder, &name) {
@@ -409,5 +420,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(metadata.audio_file, "");
+    }
+
+    #[tokio::test]
+    async fn scratch_recording_writes_nothing() {
+        let base = tempfile::tempdir().unwrap();
+        let mut saver = RecordingSaver::new();
+        saver.set_meeting_name(Some("Scratch".to_string()));
+        saver.set_scratch(true);
+        saver.start_in(base.path().to_path_buf());
+        saver.add_transcript_segment(TranscriptSegment {
+            id: "seg_1".to_string(),
+            text: "synthetic words".to_string(),
+            audio_start_time: 0.0,
+            audio_end_time: 2.0,
+            duration: 2.0,
+            display_time: "[00:00]".to_string(),
+            confidence: 1.0,
+            sequence_id: 1,
+            speaker: None,
+        });
+        saver.stop(Some(2.0)).await;
+
+        let mut entries = Vec::new();
+        entries_under(base.path(), &mut entries);
+        assert!(entries.is_empty(), "scratch session wrote {:?}", entries);
+        assert!(saver.get_meeting_folder().is_none());
     }
 }

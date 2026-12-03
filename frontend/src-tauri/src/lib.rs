@@ -467,7 +467,8 @@ async fn start_recording_with_devices<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None)
+        .await
 }
 
 #[tauri::command]
@@ -476,6 +477,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    scratch: Option<bool>,
 ) -> Result<(), String> {
     log_info!(
         "Recording start requested; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -483,6 +485,8 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
         system_device_name.is_some(),
         meeting_name.is_some()
     );
+    // Consumed by the start below (whichever of the two paths runs).
+    audio::recording_commands::request_scratch(scratch.unwrap_or(false));
     let meeting_name_for_notification = meeting_name.clone();
     let recording_result = if mic_device_name.is_none() && system_device_name.is_none() {
         audio::recording_commands::start_recording_with_meeting_name(app.clone(), meeting_name)
@@ -789,6 +793,13 @@ pub fn run() {
             copilot::service::copilot_ask,
             copilot::service::copilot_close_ask,
             copilot::service::copilot_check_health,
+            copilot::context_commands::copilot_context_get,
+            copilot::context_commands::copilot_context_select,
+            copilot::context_commands::copilot_profile_read,
+            copilot::context_commands::copilot_profile_create,
+            copilot::context_commands::copilot_profile_save,
+            copilot::context_commands::copilot_profile_delete,
+            copilot::context_commands::copilot_profile_set_default,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
             audio::recording_preferences::get_default_recordings_folder_path,
