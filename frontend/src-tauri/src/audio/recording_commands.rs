@@ -57,6 +57,21 @@ static START_CANCEL: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 /// and surfaces a spurious "Microphone fallback failed" toast.
 static IS_RECORDING_STOPPING: AtomicBool = AtomicBool::new(false);
 
+/// Set by the start command just before a start; consumed by that start (Meeting Copilot
+/// Phase 5). A scratch session writes no meeting folder.
+static SCRATCH_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// Ask for the next recording start to be a scratch session (or not).
+pub fn request_scratch(scratch: bool) {
+    SCRATCH_REQUESTED.store(scratch, Ordering::SeqCst);
+}
+
+/// Whether the start that is beginning now is a scratch session. Clears the request, so a
+/// failed scratch start can't turn a later normal start into scratch.
+fn take_scratch_request() -> bool {
+    SCRATCH_REQUESTED.swap(false, Ordering::SeqCst)
+}
+
 /// Recording is live and not being torn down — the only state in which the
 /// mic-disconnect fallback should run or report.
 fn recording_live() -> bool {
@@ -466,9 +481,11 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     app: AppHandle<R>,
     meeting_name: Option<String>,
 ) -> Result<(), String> {
+    let scratch = take_scratch_request();
     info!(
-        "Starting recording with default devices; meeting_name_configured={}",
-        meeting_name.is_some()
+        "Starting recording with default devices; meeting_name_configured={}, scratch={}",
+        meeting_name.is_some(),
+        scratch
     );
 
     #[cfg(target_os = "linux")]
@@ -575,6 +592,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         format!("Meeting {}", now.format("%Y-%m-%d_%H-%M-%S"))
     });
     manager.set_meeting_name(Some(effective_meeting_name));
+    manager.set_scratch(scratch);
 
     #[cfg(target_os = "linux")]
     {
@@ -691,7 +709,8 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
         serde_json::json!({
             "message": "Recording started successfully with parallel processing",
             "devices": ["Default Microphone", "Default System Audio"],
-            "workers": 3
+            "workers": 3,
+            "scratch": scratch
         }),
     )
     .map_err(|e| e.to_string())?;
@@ -720,11 +739,13 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     system_device_name: Option<String>,
     meeting_name: Option<String>,
 ) -> Result<(), String> {
+    let scratch = take_scratch_request();
     info!(
-        "Starting recording with specific devices; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
+        "Starting recording with specific devices; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}, scratch={}",
         mic_device_name.is_some(),
         system_device_name.is_some(),
-        meeting_name.is_some()
+        meeting_name.is_some(),
+        scratch
     );
 
     #[cfg(target_os = "linux")]
@@ -821,6 +842,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         format!("Meeting {}", now.format("%Y-%m-%d_%H-%M-%S"))
     });
     manager.set_meeting_name(Some(effective_meeting_name));
+    manager.set_scratch(scratch);
 
     #[cfg(target_os = "linux")]
     {
@@ -933,6 +955,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
         "recording-started",
         serde_json::json!({
             "message": "Recording started with custom devices and parallel processing",
+            "scratch": scratch,
             "devices": [
                 mic_device_name.unwrap_or_else(|| "Default Microphone".to_string()),
                 system_device_name.unwrap_or_else(|| "Default System Audio".to_string())
@@ -1343,6 +1366,7 @@ pub async fn get_recording_state() -> serde_json::Value {
         serde_json::json!({
             "is_recording": is_recording,
             "is_paused": manager.is_paused(),
+            "scratch": manager.is_scratch(),
             "is_active": manager.is_active(),
             "recording_duration": manager.get_recording_duration(),
             "active_duration": manager.get_active_recording_duration(),
@@ -1353,6 +1377,7 @@ pub async fn get_recording_state() -> serde_json::Value {
         serde_json::json!({
             "is_recording": is_recording,
             "is_paused": false,
+            "scratch": false,
             "is_active": false,
             "recording_duration": null,
             "active_duration": null,
@@ -2476,6 +2501,20 @@ mod device_resolution_tests {
     fn empty_requested_id_follows_the_default() {
         let device = choose_system(Some("  "), || Ok(output("def"))).expect("default output");
         assert_eq!(device.name, "def");
+    }
+}
+
+#[cfg(test)]
+mod scratch_request_tests {
+    use super::*;
+
+    #[test]
+    fn a_scratch_request_applies_to_one_start_only() {
+        request_scratch(true);
+        assert!(take_scratch_request());
+        assert!(!take_scratch_request());
+        request_scratch(false);
+        assert!(!take_scratch_request());
     }
 }
 

@@ -39,12 +39,15 @@ export class StorageService {
   async saveMeeting(
     meetingTitle: string,
     transcripts: Transcript[],
-    folderPath: string | null
+    folderPath: string | null,
+    meetingId: string | null = null
   ): Promise<SaveMeetingResponse> {
+    // meetingId: a meeting picked from the calendar to record into (Meeting Copilot Phase 6).
     return invoke<SaveMeetingResponse>('api_save_transcript', {
       meetingTitle,
       transcripts,
       folderPath,
+      meetingId,
     });
   }
 

@@ -212,6 +212,7 @@ pub struct RecordingManager {
     recording_saver: RecordingSaver,
     device_monitor: Option<AudioDeviceMonitor>,
     device_event_receiver: Option<mpsc::UnboundedReceiver<DeviceEvent>>,
+    scratch: bool,
 }
 
 // SAFETY: RecordingManager contains types that we've marked as Send
@@ -232,6 +233,7 @@ impl RecordingManager {
             recording_saver: RecordingSaver::new(),
             device_monitor: Some(device_monitor),
             device_event_receiver: Some(device_event_receiver),
+            scratch: false,
         }
     }
 
@@ -547,6 +549,16 @@ impl RecordingManager {
     /// Check if there's a fatal error
     pub fn has_fatal_error(&self) -> bool {
         self.state.has_fatal_error()
+    }
+
+    /// A scratch session (Meeting Copilot Phase 5) writes no meeting folder. Set before start.
+    pub fn set_scratch(&mut self, scratch: bool) {
+        self.scratch = scratch;
+        self.recording_saver.set_scratch(scratch);
+    }
+
+    pub fn is_scratch(&self) -> bool {
+        self.scratch
     }
 
     /// Set the meeting name for this recording session

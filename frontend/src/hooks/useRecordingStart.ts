@@ -12,6 +12,19 @@ import {
   type ModelWithStatus,
 } from '@/lib/transcription-model-readiness';
 import { toast } from 'sonner';
+import { type CalendarStatus, setRecordingInto, targetMeeting } from '@/lib/calendar';
+
+/** The title for a new recording: the picked calendar meeting's, if any (Meeting Copilot Phase 6). */
+async function titleForStart(scratch: boolean, fallback: () => string): Promise<string> {
+  if (scratch) {
+    setRecordingInto(null);
+    return 'Scratch session';
+  }
+  const status = await invoke<CalendarStatus>('calendar_get_status').catch(() => null);
+  const meeting = targetMeeting(status, scratch);
+  setRecordingInto(meeting);
+  return meeting?.title ?? fallback();
+}
 
 const TRANSCRIPTION_RUNTIME_START_ERROR_CODE = 'TRANSCRIPTION_RUNTIME_INITIALIZATION_FAILED';
 const TRANSCRIPTION_RUNTIME_USER_MESSAGE = 'Speech recognition could not initialize. Restart Meetily. If the problem continues, repair or reinstall the app.';
@@ -21,6 +34,8 @@ const isTranscriptionRuntimeStartError = (error: unknown) =>
 
 interface UseRecordingStartReturn {
   handleRecordingStart: () => Promise<void>;
+  /** Start a scratch session: transcribe and suggest, save nothing (Meeting Copilot Phase 5). */
+  handleScratchStart: () => Promise<void>;
   isAutoStarting: boolean;
 }
 
@@ -113,8 +128,8 @@ export function useRecordingStart(
   // The Rust recording command validates the same provider again before capture.
   const checkModelReady = checkTranscriptionModelReady;
 
-  // Handle manual recording start (from button click)
-  const handleRecordingStart = useCallback(async () => {
+  // Handle manual recording start (from button click), or a scratch session
+  const startManually = useCallback(async (scratch: boolean) => {
     if (isStartingRef.current) {
       console.log('handleRecordingStart ignored - start already in progress');
       return;
@@ -145,7 +160,7 @@ export function useRecordingStart(
 
       console.log('Selected transcription model ready - setting up meeting title and state');
 
-      const randomTitle = generateMeetingTitle();
+      const randomTitle = await titleForStart(scratch, generateMeetingTitle);
       setMeetingTitle(randomTitle);
 
       // Set STARTING status before initiating backend recording
@@ -156,7 +171,8 @@ export function useRecordingStart(
       await recordingService.startRecordingWithDevices(
         selectedDevices?.micDevice || null,
         selectedDevices?.systemDevice || null,
-        randomTitle
+        randomTitle,
+        scratch
       );
       console.log('Backend recording started successfully');
 
@@ -200,6 +216,9 @@ export function useRecordingStart(
     }
   }, [generateMeetingTitle, setMeetingTitle, setIsRecording, clearTranscripts, setIsMeetingActive, checkModelReady, checkIfModelDownloading, selectedDevices, showModal, setStatus]);
 
+  const handleRecordingStart = useCallback(() => startManually(false), [startManually]);
+  const handleScratchStart = useCallback(() => startManually(true), [startManually]);
+
   // Check for autoStartRecording flag and start recording automatically
   useEffect(() => {
     const checkAutoStartRecording = async () => {
@@ -234,7 +253,7 @@ export function useRecordingStart(
           // Start the actual backend recording
           try {
             // Generate meeting title
-            const generatedMeetingTitle = generateMeetingTitle();
+            const generatedMeetingTitle = await titleForStart(false, generateMeetingTitle);
 
             // Set STARTING status before initiating backend recording
             setStatus(RecordingStatus.STARTING, 'Initializing recording...');
@@ -328,7 +347,7 @@ export function useRecordingStart(
 
       try {
         // Generate meeting title
-        const generatedMeetingTitle = generateMeetingTitle();
+        const generatedMeetingTitle = await titleForStart(false, generateMeetingTitle);
 
         // Set STARTING status before initiating backend recording
         setStatus(RecordingStatus.STARTING, 'Initializing recording...');
@@ -392,6 +411,7 @@ export function useRecordingStart(
 
   return {
     handleRecordingStart,
+    handleScratchStart,
     isAutoStarting,
   };
 }

@@ -89,9 +89,13 @@ impl SessionManager {
         }
     }
 
+    /// Use `context` from the next request. Only a changed context restarts the process, so it
+    /// can be re-applied before every request.
     pub fn set_context(&mut self, context: SessionContext) {
-        self.context = context;
-        self.live = None;
+        if context != self.context {
+            self.context = context;
+            self.live = None;
+        }
     }
 
     /// Forget the meeting: the process, the earlier answers and the context.
@@ -199,6 +203,7 @@ fn spawn(launcher: &Launcher, model: ModelChoice) -> Result<Live, ClaudeFailure>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::copilot::prompt::Document;
     use tokio::io::{duplex, AsyncReadExt};
 
     const TURN: &str = concat!(
@@ -321,6 +326,27 @@ mod tests {
             workdir: dir.path().to_path_buf(),
         };
         assert_eq!(ping(&missing).await, Err(ClaudeFailure::NotInstalled));
+    }
+
+    #[tokio::test]
+    async fn only_a_changed_context_restarts_the_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SessionManager::new(fake_launcher(dir.path()), ModelChoice::Haiku);
+        let context = SessionContext {
+            profile: Some(Document {
+                name: "Sales".to_string(),
+                content: "Sell the plan.".to_string(),
+            }),
+            files: Vec::new(),
+        };
+        manager.set_context(context.clone());
+        manager.warm_up().unwrap();
+        // Same context again (re-applied before every request): the process keeps running.
+        manager.set_context(context.clone());
+        assert!(manager.live.is_some());
+        // A different profile: the next request starts a new process that gets the new context.
+        manager.set_context(SessionContext::default());
+        assert!(manager.live.is_none());
     }
 
     #[test]

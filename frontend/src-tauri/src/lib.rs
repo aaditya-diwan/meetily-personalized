@@ -41,6 +41,7 @@ pub(crate) use perf_trace;
 // Declare audio module
 pub mod api;
 pub mod audio;
+pub mod calendar;
 pub mod config;
 pub mod console_utils;
 pub mod copilot;
@@ -467,7 +468,8 @@ async fn start_recording_with_devices<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None)
+        .await
 }
 
 #[tauri::command]
@@ -476,6 +478,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    scratch: Option<bool>,
 ) -> Result<(), String> {
     log_info!(
         "Recording start requested; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -483,6 +486,8 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
         system_device_name.is_some(),
         meeting_name.is_some()
     );
+    // Consumed by the start below (whichever of the two paths runs).
+    audio::recording_commands::request_scratch(scratch.unwrap_or(false));
     let meeting_name_for_notification = meeting_name.clone();
     let recording_result = if mic_device_name.is_none() && system_device_name.is_none() {
         audio::recording_commands::start_recording_with_meeting_name(app.clone(), meeting_name)
@@ -689,6 +694,7 @@ pub fn run() {
 
             // Meeting Copilot (Phase 4): live help from the `claude` CLI.
             copilot::service::setup(_app.handle());
+            calendar::service::setup(_app.handle());
 
             Ok(())
         })
@@ -789,6 +795,20 @@ pub fn run() {
             copilot::service::copilot_ask,
             copilot::service::copilot_close_ask,
             copilot::service::copilot_check_health,
+            calendar::service::calendar_get_status,
+            calendar::service::calendar_save_client,
+            calendar::service::calendar_connect,
+            calendar::service::calendar_disconnect,
+            calendar::service::calendar_list_events,
+            calendar::service::calendar_pick_event,
+            calendar::service::calendar_clear_next_meeting,
+            copilot::context_commands::copilot_context_get,
+            copilot::context_commands::copilot_context_select,
+            copilot::context_commands::copilot_profile_read,
+            copilot::context_commands::copilot_profile_create,
+            copilot::context_commands::copilot_profile_save,
+            copilot::context_commands::copilot_profile_delete,
+            copilot::context_commands::copilot_profile_set_default,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
             audio::recording_preferences::get_default_recordings_folder_path,

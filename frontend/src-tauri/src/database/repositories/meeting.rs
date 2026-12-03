@@ -7,6 +7,52 @@ use sqlx::{Connection, Error as SqlxError, SqliteConnection, SqlitePool};
 pub struct MeetingsRepository;
 
 impl MeetingsRepository {
+    /// The meeting for a picked calendar event occurrence: created the first time, then reused
+    /// (title, times and attendees refreshed while it is still planned). Returns its id.
+    pub async fn upsert_planned_meeting(
+        pool: &SqlitePool,
+        planned: &crate::calendar::events::PlannedMeeting,
+    ) -> Result<String, sqlx::Error> {
+        let now = chrono::Utc::now();
+        let existing: Option<(String,)> =
+            sqlx::query_as("SELECT id FROM meetings WHERE calendar_event_id = ?")
+                .bind(&planned.calendar_event_id)
+                .fetch_optional(pool)
+                .await?;
+        if let Some((id,)) = existing {
+            // A meeting already recorded keeps what it has.
+            sqlx::query(
+                "UPDATE meetings SET title = ?, scheduled_start = ?, scheduled_end = ?, attendees = ?, updated_at = ?
+                 WHERE id = ? AND planned = 1",
+            )
+            .bind(&planned.title)
+            .bind(&planned.scheduled_start)
+            .bind(&planned.scheduled_end)
+            .bind(&planned.attendees_json)
+            .bind(now)
+            .bind(&id)
+            .execute(pool)
+            .await?;
+            return Ok(id);
+        }
+        let id = format!("meeting-{}", uuid::Uuid::new_v4());
+        sqlx::query(
+            "INSERT INTO meetings (id, title, created_at, updated_at, calendar_event_id, scheduled_start, scheduled_end, attendees, planned)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+        )
+        .bind(&id)
+        .bind(&planned.title)
+        .bind(now)
+        .bind(now)
+        .bind(&planned.calendar_event_id)
+        .bind(&planned.scheduled_start)
+        .bind(&planned.scheduled_end)
+        .bind(&planned.attendees_json)
+        .execute(pool)
+        .await?;
+        Ok(id)
+    }
+
     pub async fn get_meetings(pool: &SqlitePool) -> Result<Vec<MeetingModel>, sqlx::Error> {
         let meetings =
             sqlx::query_as::<_, MeetingModel>("SELECT * FROM meetings ORDER BY created_at DESC")

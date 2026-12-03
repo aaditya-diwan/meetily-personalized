@@ -32,7 +32,7 @@ pub struct ActiveScript {
     pub content: String,
 }
 
-fn library_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub(crate) fn library_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|dir| dir.join("library"))

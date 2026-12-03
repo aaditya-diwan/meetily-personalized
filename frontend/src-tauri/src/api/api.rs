@@ -523,12 +523,14 @@ pub async fn api_save_transcript<R: Runtime>(
     transcripts: Vec<serde_json::Value>,
     folder_path: Option<String>,
     auth_token: Option<String>,
+    meeting_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     log_info!(
-        "Transcript save requested; transcript_count={}, folder_configured={}, auth_present={}",
+        "Transcript save requested; transcript_count={}, folder_configured={}, auth_present={}, into_picked_meeting={}",
         transcripts.len(),
         folder_path.is_some(),
-        auth_token.is_some()
+        auth_token.is_some(),
+        meeting_id.is_some()
     );
 
     // Convert serde_json::Value to TranscriptSegment
@@ -547,8 +549,10 @@ pub async fn api_save_transcript<R: Runtime>(
     let pool = state.db_manager.pool();
 
     // Now, call the repository with the correctly typed data.
-    match TranscriptsRepository::save_transcript(
+    // A meeting picked from the calendar (Meeting Copilot Phase 6) is recorded into.
+    match TranscriptsRepository::save_transcript_into(
         pool,
+        meeting_id.as_deref(),
         &meeting_title,
         &transcripts_to_save,
         folder_path,

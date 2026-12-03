@@ -17,14 +17,41 @@ impl TranscriptsRepository {
         transcripts: &[TranscriptSegment],
         folder_path: Option<String>,
     ) -> Result<String, SqlxError> {
-        let meeting_id = format!("meeting-{}", Uuid::new_v4());
+        Self::save_transcript_into(pool, None, meeting_title, transcripts, folder_path).await
+    }
 
+    /// Like `save_transcript`, but into `existing_meeting_id` (a meeting picked from the
+    /// calendar, Meeting Copilot Phase 6) when that meeting still exists.
+    pub async fn save_transcript_into(
+        pool: &SqlitePool,
+        existing_meeting_id: Option<&str>,
+        meeting_title: &str,
+        transcripts: &[TranscriptSegment],
+        folder_path: Option<String>,
+    ) -> Result<String, SqlxError> {
         let mut conn = pool.acquire().await?;
         let mut transaction = conn.begin().await?;
 
         let now = Utc::now();
 
-        // 1. Create the new meeting
+        // 1a. A picked meeting that still exists: record into it.
+        if let Some(existing) = existing_meeting_id {
+            let updated = sqlx::query(
+                "UPDATE meetings SET folder_path = COALESCE(?, folder_path), updated_at = ?, planned = 0 WHERE id = ?",
+            )
+            .bind(&folder_path)
+            .bind(now)
+            .bind(existing)
+            .execute(&mut *transaction)
+            .await?;
+            if updated.rows_affected() == 1 {
+                info!("Saving transcripts into existing meeting {}", existing);
+                return Self::insert_segments(transaction, existing.to_string(), transcripts).await;
+            }
+        }
+
+        // 1b. Otherwise create the new meeting
+        let meeting_id = format!("meeting-{}", Uuid::new_v4());
         let result = sqlx::query(
             "INSERT INTO meetings (id, title, created_at, updated_at, folder_path) VALUES (?, ?, ?, ?, ?)",
         )
@@ -43,7 +70,15 @@ impl TranscriptsRepository {
         }
 
         info!("Successfully created meeting with id: {}", meeting_id);
+        Self::insert_segments(transaction, meeting_id, transcripts).await
+    }
 
+    /// Insert the segments for `meeting_id` and commit.
+    async fn insert_segments(
+        mut transaction: sqlx::Transaction<'_, sqlx::Sqlite>,
+        meeting_id: String,
+        transcripts: &[TranscriptSegment],
+    ) -> Result<String, SqlxError> {
         // 2. Save each transcript segment with audio timing fields
         for segment in transcripts {
             let transcript_id = format!("transcript-{}", Uuid::new_v4());
@@ -198,5 +233,99 @@ mod tests {
         assert_eq!(total, 4);
         let speakers: Vec<Option<&str>> = rows.iter().map(|r| r.speaker.as_deref()).collect();
         assert_eq!(speakers, vec![Some("mic"), Some("system"), None, None]);
+    }
+
+    async fn memory_pool() -> SqlitePool {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        pool
+    }
+
+    fn planned(event_id: &str, title: &str) -> crate::calendar::events::PlannedMeeting {
+        crate::calendar::events::PlannedMeeting {
+            calendar_event_id: event_id.to_string(),
+            title: title.to_string(),
+            scheduled_start: "2026-12-04T10:00:00+05:30".to_string(),
+            scheduled_end: "2026-12-04T10:30:00+05:30".to_string(),
+            attendees_json: r#"[{"name":"Sam","email":"sam@example.com"}]"#.to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn an_event_occurrence_becomes_one_planned_meeting() {
+        let pool = memory_pool().await;
+        let first = MeetingsRepository::upsert_planned_meeting(&pool, &planned("ev_1", "Sync"))
+            .await
+            .unwrap();
+        // Picking it again (title changed in the calendar) reuses the record and updates it.
+        let again =
+            MeetingsRepository::upsert_planned_meeting(&pool, &planned("ev_1", "Sync (moved)"))
+                .await
+                .unwrap();
+        assert_eq!(first, again);
+        let other = MeetingsRepository::upsert_planned_meeting(&pool, &planned("ev_2", "Sync"))
+            .await
+            .unwrap();
+        assert_ne!(first, other);
+
+        let row: (String, i64, String, Option<String>) = sqlx::query_as(
+            "SELECT title, planned, scheduled_start, attendees FROM meetings WHERE id = ?",
+        )
+        .bind(&first)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(row.0, "Sync (moved)");
+        assert_eq!(row.1, 1);
+        assert_eq!(row.2, "2026-12-04T10:00:00+05:30");
+        assert!(row.3.unwrap().contains("sam@example.com"));
+    }
+
+    #[tokio::test]
+    async fn recording_goes_into_the_picked_meeting() {
+        let pool = memory_pool().await;
+        let picked = MeetingsRepository::upsert_planned_meeting(&pool, &planned("ev_1", "Sync"))
+            .await
+            .unwrap();
+        let saved = TranscriptsRepository::save_transcript_into(
+            &pool,
+            Some(&picked),
+            "Sync",
+            &[segment("hello", 0.0, Some("mic"))],
+            Some("C:/meetings/Sync".to_string()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved, picked);
+        let (planned, folder): (i64, Option<String>) =
+            sqlx::query_as("SELECT planned, folder_path FROM meetings WHERE id = ?")
+                .bind(&picked)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(planned, 0);
+        assert_eq!(folder.as_deref(), Some("C:/meetings/Sync"));
+        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM meetings")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count.0, 1);
+
+        // A picked meeting deleted in the meantime: the recording gets a new meeting.
+        let fresh = TranscriptsRepository::save_transcript_into(
+            &pool,
+            Some("meeting-gone"),
+            "Sync",
+            &[segment("hi", 0.0, None)],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_ne!(fresh, "meeting-gone");
+        assert_ne!(fresh, picked);
     }
 }

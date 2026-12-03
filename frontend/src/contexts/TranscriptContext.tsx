@@ -8,6 +8,7 @@ import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
 import { indexedDBService } from '@/services/indexedDBService';
 import { parseSpeaker } from '@/lib/speaker';
+import { isScratchPayload, setScratchSession } from '@/lib/meetingContext';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
@@ -93,7 +94,16 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         await indexedDBService.init();
 
         // Listen for recording-started event
-        unlistenRecordingStarted = await recordingService.onRecordingStarted(async () => {
+        unlistenRecordingStarted = await recordingService.onRecordingStarted(async (event) => {
+          // A scratch session keeps nothing: no recovery copy in IndexedDB (Meeting Copilot Phase 5).
+          const scratch = isScratchPayload(event?.payload);
+          setScratchSession(scratch);
+          if (scratch) {
+            setCurrentMeetingId(null);
+            sessionStorage.removeItem('indexeddb_current_meeting_id');
+            setMeetingTitle('Scratch session');
+            return;
+          }
           try {
             // Generate unique meeting ID
             const meetingId = `meeting-${Date.now()}`;
