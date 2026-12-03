@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-const originals = await Promise.all(['@tauri-apps/api/core', '@tauri-apps/api/path', '@tauri-apps/api/event', '../../src/contexts/RecordingStateContext', '../../src/lib/analytics', '../../src/components/ui/tooltip'].map(async path =>
+const originals = await Promise.all(['@tauri-apps/api/core', '@tauri-apps/api/path', '@tauri-apps/api/event', '../../src/contexts/RecordingStateContext', '../../src/components/ui/tooltip'].map(async path =>
   [path, { ...await import(path) }] as const));
 afterAll(() => { for (const [path, exports] of originals) mock.module(path, () => exports); });
 
@@ -24,9 +24,6 @@ mock.module('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
 mock.module('../../src/contexts/RecordingStateContext', () => ({
   useRecordingState: () => ({ isPaused: false, isStartingRecording: false, isStopping: globalStopping }),
 }));
-mock.module('../../src/lib/analytics', () => ({ default: {
-  trackButtonClick: () => {}, trackTranscriptionSuccess: () => {},
-} }));
 const Container = ({ children }: any) => <div>{children}</div>;
 mock.module('../../src/components/ui/tooltip', () => ({
   Tooltip: Container, TooltipTrigger: Container, TooltipContent: Container, TooltipProvider: Container,
@@ -42,7 +39,7 @@ for (const result of ['stopped', 'already_stopping', 'not_active']) {
     const initiate = mock(() => {});
     await act(async () => {
       renderer = create(<RecordingControls isRecording barHeights={[]} onRecordingStop={postprocess}
-        onRecordingStart={() => {}} onTranscriptReceived={() => {}}
+        onRecordingStart={() => {}}
         isRecordingDisabled={false} isParentProcessing={false} onStopInitiated={initiate} />);
     });
     await act(async () => {
@@ -62,7 +59,7 @@ test('owner completion waits for the native stop and preserves errors', async ()
     const postprocess = mock(() => {});
     await act(async () => {
       renderer = create(<RecordingControls isRecording barHeights={[]} onRecordingStop={postprocess}
-        onRecordingStart={() => {}} onTranscriptReceived={() => {}}
+        onRecordingStart={() => {}}
         isRecordingDisabled={false} isParentProcessing={false} />);
     });
     await act(async () => { renderer!.root.findAllByType('button')[1].props.onClick(); });
@@ -85,7 +82,7 @@ for (const message of [
   test(`Start preserves migration repair guidance: ${message}`, async () => {
     await act(async () => {
       renderer = create(<RecordingControls isRecording={false} barHeights={[]} onRecordingStop={() => {}}
-        onRecordingStart={() => { throw new Error(message); }} onTranscriptReceived={() => {}}
+        onRecordingStart={() => { throw new Error(message); }}
         isRecordingDisabled={false} isParentProcessing={false} />);
     });
     await act(async () => { renderer!.root.findAllByType('button')[0].props.onClick(); });
@@ -98,7 +95,7 @@ test('global stopping keeps the processing indicator after a losing Stop', async
   globalStopping = false;
   const postprocess = mock(() => {});
   const props = { isRecording: true, barHeights: [], onRecordingStop: postprocess,
-    onRecordingStart: () => {}, onTranscriptReceived: () => {},
+    onRecordingStart: () => {},
     isRecordingDisabled: false, isParentProcessing: false };
   await act(async () => { renderer = create(<RecordingControls {...props} />); });
   await act(async () => { renderer!.root.findAllByType('button')[1].props.onClick(); });

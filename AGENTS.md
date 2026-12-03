@@ -16,7 +16,7 @@ See [architecture and audio pipeline](docs/architecture.md), including [frontend
 
 Use pnpm 9.15.9. Run these commands from `frontend/`:
 
-Before running desktop dev/build commands, complete the [first-run sidecar setup](docs/BUILDING.md#first-run-sidecar-setup). Installing frontend dependencies alone does not stage `llama-helper`.
+Before running desktop dev/build commands, complete the [first-run sidecar setup](docs/BUILDING.md#first-run-sidecar-setup). In this fork that means staging the bundled ONNX Runtime; there is no `llama-helper` sidecar.
 
 | Command | Purpose |
 | --- | --- |
@@ -36,7 +36,7 @@ See [build and platform setup](docs/BUILDING.md), [development commands and debu
 
 ## Engineering Guardrails
 
-- Preserve both audio outputs: recordings receive mixed audio, while transcription receives VAD-selected speech. A change to one path must not silently break the other.
+- Preserve the VAD → transcription path: transcription receives VAD-selected speech. This fork saves no audio files (Meeting Copilot Phase 0b), so there is no recording output to preserve.
 - Preserve sample-rate conversions and the channel-drain/flush behavior during recording shutdown. Read the current pipeline and VAD implementation rather than assuming timing constants.
 - Follow existing shared-state synchronization and async boundaries. Do not block async tasks or audio callbacks with expensive work.
 - Use `perf_debug!()` and `perf_trace!()` for hot-path logging that should disappear in release builds. Keep pipeline and worker diagnostics aggregated rather than adding per-chunk logs.
@@ -55,7 +55,7 @@ See [build and platform setup](docs/BUILDING.md), [development commands and debu
 | Audio permissions | [permissions.rs](frontend/src-tauri/src/audio/permissions.rs) |
 | Audio capture | [capture/](frontend/src-tauri/src/audio/capture/) |
 | Mixing, resampling, and VAD | [pipeline.rs](frontend/src-tauri/src/audio/pipeline.rs), [vad.rs](frontend/src-tauri/src/audio/vad.rs) |
-| Recording output | [recording_saver.rs](frontend/src-tauri/src/audio/recording_saver.rs) |
+| Meeting folder (transcripts and metadata; no audio) | [recording_saver.rs](frontend/src-tauri/src/audio/recording_saver.rs) |
 | Transcription providers and workers | [transcription/](frontend/src-tauri/src/audio/transcription/) |
 | Whisper model loading and acceleration | [whisper_engine/](frontend/src-tauri/src/whisper_engine/) |
 | Parakeet model loading and inference | [parakeet_engine/](frontend/src-tauri/src/parakeet_engine/) |

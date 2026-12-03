@@ -135,7 +135,6 @@ Current Meetily does not require a separate FastAPI service, Docker backend, or 
 For build and acceleration details, see:
 
 - [Building from Source](../docs/BUILDING.md)
-- [GPU Acceleration](../docs/GPU_ACCELERATION.md)
 - [Architecture](../docs/architecture.md)
 
 ## Development

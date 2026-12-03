@@ -12,7 +12,7 @@ This repo is a **hard fork** of Meetily that is being turned into a personal mee
 
 Where the plan overrides `AGENTS.md`, follow the plan. Known overrides:
 
-- **No audio files are saved.** AGENTS.md says to preserve the mixed recording output. This fork deliberately drops it (Phase 0b). The VAD → transcription path must still be preserved.
+- **No audio files are saved.** Upstream AGENTS.md said to preserve the mixed recording output. This fork dropped it in Phase 0b (AGENTS.md is updated). The VAD → transcription path must still be preserved.
 - **Hard fork.** Removing unused Meetily features is allowed, but only in the phase that calls for it.
 
 If a fixed decision looks wrong or blocks you, **stop and ask**. Don't work around it. When the user approves a change, add it to the plan's decisions log in the same branch.
@@ -60,10 +60,12 @@ Rules:
 From `frontend/src-tauri/`:
 
 ```powershell
-cargo fmt --check
+cargo fmt --check            # pre-existing drift; touched/new files must be clean (see Formatting below)
 cargo clippy --all-targets   # no NEW warnings compared to the baseline
-cargo test
+cargo test                   # .cargo/config.toml sets ORT_DYLIB_PATH to the bundled ONNX Runtime
 ```
+
+- **Formatting:** don't run `cargo fmt` on the whole crate (107 untouched files drift upstream). Format only files you create or change. Check each one on stdin, from bash: `rustfmt --edition 2021 --check < <file>`. On stdin it exits 0 even when the file needs formatting, so judge by its output: any `Diff in <stdin>` line means it isn't clean. Passing the path instead also checks every `mod` it declares, so on `lib.rs` it checks the whole crate. Format it the same way: `rustfmt --edition 2021 < <file> > tmp && mv tmp <file>`.
 
 From `frontend/`:
 
@@ -99,15 +101,16 @@ pnpm exec tsc --noEmit
 
 ## 7. Git
 
-- **Commit only when the user says so. Never push.** Never use `--no-verify` or rewrite history.
-- When the user approves a phase, ask before merging it into local `main`. The next phase branches from the updated `main`.
+- **Commit only when the user says so.** Never use `--no-verify` or rewrite history.
+- **At a phase's review stop**, once the user says to commit: push the phase branch to `origin` and open a PR against the fork's `main` with `gh pr create --repo aaditya-diwan/meetily-personalized --base main`. Always pass `--repo`: the repo is a GitHub fork, and the default target is upstream `Zackriya-Solutions/meetily`. Never push to upstream or open PRs there.
+- **Merging needs the user's explicit OK.** The next phase branches from the updated `main`; if the previous PR isn't merged yet, stack the new branch on the previous phase branch and say so.
 - End commit messages with the attribution line the harness provides.
 
 ## 8. Environment notes (Windows 11, RTX 4060 laptop, Ryzen 7 7840HS)
 
 - The shell is PowerShell 5.1: no `&&`. Use `; if ($?) { … }`.
 - `pnpm` must be **9.15.9** (AGENTS.md). The machine had 10.x when this was written. Use the pinned version, e.g. `corepack` or `npx pnpm@9.15.9`, and don't regenerate `pnpm-lock.yaml` with a different major.
-- Transcription is **Parakeet on CPU**. Build with the default/CPU features (`pnpm run tauri:dev`; auto-detect falls back to CPU when `CUDA_PATH` is unset). Don't enable `cuda` unless the plan's decisions log says so.
+- Transcription is **Parakeet on CPU** (ONNX Runtime). Build with `pnpm run tauri:dev`. There are no GPU feature flags: they were removed with Whisper in Phase 0b.
 
 ## 9. Phase report template
 

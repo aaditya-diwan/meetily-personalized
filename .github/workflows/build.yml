@@ -108,64 +108,6 @@ jobs:
           # Only aarch64-apple-darwin for Apple Silicon (no Intel support)
           targets: ${{ contains(inputs.platform, 'macos') && 'aarch64-apple-darwin' || '' }}
 
-      - name: Configure portable Windows native build
-        id: windows-portability
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          PORTABLE_BUILD_ARGS: ${{ inputs.build-args }}
-          PORTABLE_BUILD_PROFILE: ${{ steps.build-profile.outputs.profile }}
-        run: |
-          $cmakeHook = (Join-Path $env:GITHUB_WORKSPACE ".github/force-portable-ggml.cmake").Replace('\', '/')
-          "CMAKE_PROJECT_INCLUDE=$cmakeHook" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "RUSTFLAGS=-C target-cpu=x86-64-v2" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-          $buildDirectory = "target/$env:PORTABLE_BUILD_PROFILE"
-          if ($env:PORTABLE_BUILD_ARGS -match '(?:^|\s)--target(?:=|\s+)([A-Za-z0-9_-]+)') {
-            $buildDirectory = "target/$($Matches[1])/$env:PORTABLE_BUILD_PROFILE"
-          }
-          $configPath = (Join-Path $env:RUNNER_TEMP "tauri.windows-portable.conf.json").Replace('\', '/')
-          @{
-            build = @{
-              beforeBundleCommand = @{
-                script = "node .github/verify-portable-ggml.cjs $buildDirectory"
-                cwd = $env:GITHUB_WORKSPACE
-              }
-            }
-          } | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding utf8
-          "args=--config `"$configPath`"" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
-      - name: Configure portable Linux native build
-        id: linux-portability
-        if: runner.os == 'Linux' && inputs.target == 'x86_64-unknown-linux-gnu'
-        shell: bash
-        env:
-          PORTABLE_BUILD_ARGS: ${{ inputs.build-args }}
-          PORTABLE_BUILD_PROFILE: ${{ steps.build-profile.outputs.profile }}
-        run: |
-          echo "CMAKE_PROJECT_INCLUDE=$GITHUB_WORKSPACE/.github/force-portable-ggml.cmake" >> "$GITHUB_ENV"
-          echo "RUSTFLAGS=-C target-cpu=x86-64-v2" >> "$GITHUB_ENV"
-          python3 - <<'PY'
-          import json, os, shlex
-          from pathlib import Path
-
-          args = shlex.split(os.environ['PORTABLE_BUILD_ARGS'])
-          target = ''
-          for i, arg in enumerate(args):
-              if arg in ('--target', '-t'):
-                  target = args[i + 1]
-              elif arg.startswith('--target='):
-                  target = arg.split('=', 1)[1]
-          directory = Path('target') / target / os.environ['PORTABLE_BUILD_PROFILE']
-          config = Path(os.environ['RUNNER_TEMP']) / 'tauri.linux-portable.conf.json'
-          config.write_text(json.dumps({'build': {'beforeBundleCommand': {
-              'script': f'node .github/verify-portable-ggml.cjs {directory} --require-llama',
-              'cwd': os.environ['GITHUB_WORKSPACE'],
-          }}}))
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f'args=--config "{config}"\n')
-          PY
-
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
@@ -527,95 +469,6 @@ jobs:
           fi
           echo "platform=${patched_platform}" >> $GITHUB_OUTPUT
 
-      - name: Determine build features
-        id: build-features
-        shell: bash
-        run: |
-          FEATURES=""
-
-          # Windows: Use Vulkan for GPU acceleration
-          if [[ "${{ inputs.platform }}" == *"windows"* ]]; then
-            FEATURES="--features vulkan"
-            echo "Windows build with Vulkan GPU acceleration"
-          fi
-
-          # Linux builds target Ubuntu 22.04 and use Vulkan for transcription.
-          if [[ "${{ inputs.platform }}" == *"ubuntu"* ]]; then
-            FEATURES="--features vulkan"
-            echo "Linux build with Vulkan GPU acceleration"
-          fi
-
-          # macOS: Uses Metal by default, no additional features needed
-          if [[ "${{ inputs.platform }}" == *"macos"* ]]; then
-            echo "macOS build with Metal GPU acceleration (default)"
-          fi
-
-          echo "features=$FEATURES" >> "$GITHUB_OUTPUT"
-
-      - name: Build llama-helper sidecar (Windows)
-        if: contains(inputs.platform, 'windows')
-        shell: pwsh
-        run: |
-          # Build llama-helper without GPU features (CPU-only)
-          # Note: Vulkan build has CMake race condition issues with llama-cpp-sys-2
-          # The Tauri app itself uses whisper-rs with Vulkan for transcription
-          # llama-helper is for LLM inference and works fine on CPU
-          Write-Host "Building llama-helper sidecar (CPU-only)..."
-
-          # llama.cpp's bundled cpp-httplib does not compile against OpenSSL 4 (const X509_NAME); the helper never uses HTTPS, so build it without OpenSSL.
-          $env:CMAKE_DISABLE_FIND_PACKAGE_OpenSSL = "TRUE"
-          cargo build --release -p llama-helper
-
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Failed to build llama-helper"
-            exit $LASTEXITCODE
-          }
-
-          # Copy binary to binaries directory
-          New-Item -ItemType Directory -Force -Path "frontend/src-tauri/binaries" | Out-Null
-          Copy-Item "target/release/llama-helper.exe" -Destination "frontend/src-tauri/binaries/llama-helper-x86_64-pc-windows-msvc.exe"
-
-          Write-Host "Copied llama-helper to frontend/src-tauri/binaries/"
-          Get-ChildItem "frontend/src-tauri/binaries/"
-
-      - name: Build llama-helper sidecar (macOS/Linux)
-        if: "!contains(inputs.platform, 'windows')"
-        shell: bash
-        run: |
-          echo "Building llama-helper sidecar..."
-
-          # Determine llama-helper features based on platform
-          LLAMA_FEATURES=""
-          if [[ "${{ inputs.platform }}" == *"macos"* ]]; then
-            LLAMA_FEATURES="--features metal"
-            echo "Using Metal GPU acceleration for macOS"
-          elif [[ "${{ inputs.platform }}" == *"ubuntu"* ]]; then
-            LLAMA_FEATURES="--features vulkan"
-            echo "Using Vulkan GPU acceleration for Linux"
-          fi
-
-          # Build llama-helper from workspace root
-          # llama.cpp's bundled cpp-httplib does not compile against OpenSSL 4 (const X509_NAME); the helper never uses HTTPS, so build it without OpenSSL.
-          CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE cargo build --release -p llama-helper $LLAMA_FEATURES
-
-          # Determine target triple and binary extension
-          TARGET="${{ inputs.target }}"
-          if [[ -z "$TARGET" ]]; then
-            TARGET=$(rustc -vV | grep "host:" | awk '{print $2}')
-          fi
-
-          # Copy binary to binaries directory
-          mkdir -p frontend/src-tauri/binaries
-          cp target/release/llama-helper frontend/src-tauri/binaries/llama-helper-${TARGET}
-
-          echo "Copied llama-helper to frontend/src-tauri/binaries/llama-helper-${TARGET}"
-          ls -la frontend/src-tauri/binaries/
-
-      - name: Cache FFmpeg binary
-        uses: actions/cache@v4
-        with:
-          path: frontend/src-tauri/binaries/ffmpeg-*
-          key: ${{ runner.os }}-ffmpeg-${{ hashFiles('frontend/src-tauri/build.rs', 'frontend/src-tauri/build/ffmpeg.rs') }}    
       - name: Cache Windows ONNX Runtime
         if: contains(inputs.platform, 'windows')
         uses: actions/cache@v4
@@ -647,7 +500,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # License validation RSA public key (embedded at build time)
           MEETILY_RSA_PUBLIC_KEY: ${{ secrets.MEETILY_RSA_PUBLIC_KEY }}
-          MEETILY_DOODLE_URL: ${{ vars.MEETILY_DOODLE_URL }}
           # Supabase configuration (for online license verification)
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
@@ -657,7 +509,7 @@ jobs:
           tagName: ${{ inputs.release-id && runner.os != 'Linux' && format('v{0}', steps.get-version.outputs.version) || '' }}
           releaseName: ${{ inputs.release-id && runner.os != 'Linux' && format('v{0}', steps.get-version.outputs.version) || '' }}
           releaseId: ${{ runner.os != 'Linux' && inputs.release-id || '' }}
-          args: ${{ inputs.build-args }} ${{ steps.build-features.outputs.features }} ${{ steps.windows-portability.outputs.args }} ${{ steps.linux-portability.outputs.args }}
+          args: ${{ inputs.build-args }}
 
       - name: Upload artifacts (macOS)
         if: inputs.upload-artifacts && contains(inputs.platform, 'macos')

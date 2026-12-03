@@ -94,27 +94,6 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Configure portable Windows native build
-        id: windows-portability
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $cmakeHook = (Join-Path $env:GITHUB_WORKSPACE ".github/force-portable-ggml.cmake").Replace('\', '/')
-          "CMAKE_PROJECT_INCLUDE=$cmakeHook" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "RUSTFLAGS=-C target-cpu=x86-64-v2" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-          $buildDirectory = "target/x86_64-pc-windows-msvc/release"
-          $configPath = (Join-Path $env:RUNNER_TEMP "tauri.windows-portable.conf.json").Replace('\', '/')
-          @{
-            build = @{
-              beforeBundleCommand = @{
-                script = "node .github/verify-portable-ggml.cjs $buildDirectory"
-                cwd = $env:GITHUB_WORKSPACE
-              }
-            }
-          } | ConvertTo-Json -Depth 4 | Set-Content -Path $configPath -Encoding utf8
-          "args=--config `"$configPath`"" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
       - name: Rust cache
         uses: swatinem/rust-cache@v2
         with:
@@ -333,65 +312,6 @@ jobs:
           Write-Host "============================================================"
           Write-Host ""
 
-      # Determine build features for acceleration
-      - name: Determine build features
-        id: build-features
-        shell: bash
-        run: |
-          FEATURES=""
-
-          # Windows: Use Vulkan for GPU acceleration
-          if [[ "${{ matrix.platform }}" == *"windows"* ]]; then
-            FEATURES="--features vulkan"
-            echo "Windows build with Vulkan GPU acceleration"
-          fi
-
-          # Linux: Use OpenBLAS for optimized CPU performance
-          if [[ "${{ matrix.platform }}" == *"ubuntu"* ]]; then
-            FEATURES="--features openblas"
-            echo "Linux build with OpenBLAS CPU optimization"
-          fi
-
-          # macOS: Uses Metal by default, no additional features needed
-          if [[ "${{ matrix.platform }}" == *"macos"* ]]; then
-            echo "macOS build with Metal GPU acceleration (default)"
-          fi
-
-          echo "features=$FEATURES" >> "$GITHUB_OUTPUT"
-
-      - name: Build llama-helper sidecar
-        shell: bash
-        run: |
-          echo "Building llama-helper sidecar..."
-
-          # Determine llama-helper features based on platform
-          LLAMA_FEATURES=""
-          if [[ "${{ matrix.platform }}" == *"macos"* ]]; then
-            LLAMA_FEATURES="--features metal"
-            echo "Using Metal GPU acceleration for macOS"
-          elif [[ "${{ matrix.platform }}" == *"windows"* ]]; then
-            LLAMA_FEATURES="--features vulkan"
-            echo "Using Vulkan GPU acceleration for Windows"
-          else
-            echo "Using CPU-only mode for Linux"
-          fi
-
-          # Build llama-helper from workspace root
-          # llama.cpp's bundled cpp-httplib does not compile against OpenSSL 4 (const X509_NAME); the helper never uses HTTPS, so build it without OpenSSL.
-          CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE cargo build --release -p llama-helper $LLAMA_FEATURES
-
-          # Determine binary extension
-          EXT=""
-          if [[ "${{ matrix.platform }}" == *"windows"* ]]; then
-            EXT=".exe"
-          fi
-
-          # Copy binary to binaries directory
-          mkdir -p frontend/src-tauri/binaries
-          cp target/release/llama-helper${EXT} frontend/src-tauri/binaries/llama-helper-${{ matrix.target }}${EXT}
-
-          echo "Copied llama-helper to frontend/src-tauri/binaries/llama-helper-${{ matrix.target }}${EXT}"
-          ls -la frontend/src-tauri/binaries/
       - name: Cache Windows ONNX Runtime
         if: contains(matrix.platform, 'windows')
         uses: actions/cache@v4
@@ -424,7 +344,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         with:
           projectPath: frontend
-          args: ${{ matrix.args }} ${{ steps.build-features.outputs.features }} ${{ steps.windows-portability.outputs.args }}
+          args: ${{ matrix.args }}
 
       # Build step (without code signing - updater signing only)
       - name: Build Tauri app (unsigned)
@@ -442,7 +362,7 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         with:
           projectPath: frontend
-          args: ${{ matrix.args }} ${{ steps.build-features.outputs.features }} ${{ steps.windows-portability.outputs.args }}
+          args: ${{ matrix.args }}
 
       # Linux post-build processing
       - name: Remove libwayland-client.so from AppImage

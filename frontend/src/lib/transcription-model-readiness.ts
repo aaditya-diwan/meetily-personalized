@@ -8,17 +8,17 @@ interface ProviderCommands {
   getAvailableModels: string;
 }
 
+const PARAKEET_COMMANDS: ProviderCommands = {
+  initialize: 'parakeet_init',
+  hasAvailableModels: 'parakeet_has_available_models',
+  getAvailableModels: 'parakeet_get_available_models',
+};
+
+// Parakeet is the only local engine. 'localWhisper' may still be stored by installs
+// that predate Whisper's removal, so it maps to Parakeet as well.
 const PROVIDER_COMMANDS: Record<string, ProviderCommands> = {
-  localWhisper: {
-    initialize: 'whisper_init',
-    hasAvailableModels: 'whisper_has_available_models',
-    getAvailableModels: 'whisper_get_available_models',
-  },
-  parakeet: {
-    initialize: 'parakeet_init',
-    hasAvailableModels: 'parakeet_has_available_models',
-    getAvailableModels: 'parakeet_get_available_models',
-  },
+  parakeet: PARAKEET_COMMANDS,
+  localWhisper: PARAKEET_COMMANDS,
 };
 
 export function getProviderCommands(provider: string): ProviderCommands | null {

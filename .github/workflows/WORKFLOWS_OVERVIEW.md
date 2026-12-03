@@ -298,7 +298,6 @@ All workflows require these secrets to be configured:
 
 ### Application Configuration
 - `MEETILY_RSA_PUBLIC_KEY` - License validation public key
-- `MEETILY_DOODLE_URL` - Seasonal sidebar icon URL (repository variable, not a secret; unset = feature off)
 - `SUPABASE_URL` - Online license verification
 - `SUPABASE_ANON_KEY` - Supabase anonymous key
 
@@ -343,4 +342,3 @@ For issues with workflows:
 1. Check workflow logs in Actions tab
 2. Review this documentation
 3. Check `README_DEVTEST.md` for devtest-specific help
-4. Check `ACCELERATION_GUIDE.md` for GPU/performance info

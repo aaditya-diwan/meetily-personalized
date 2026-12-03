@@ -11,3 +11,7 @@ rustflags = [
 [env]
 MACOSX_DEPLOYMENT_TARGET = { value = "14.2", force = true }
 CMAKE_OSX_DEPLOYMENT_TARGET = "14.2"
+# Copilot fork: make `cargo test` load the bundled ONNX Runtime 1.22 (staged by
+# build/onnxruntime.rs) instead of Windows 11's System32\onnxruntime.dll (1.17).
+# The app itself calls ort::init_from with the bundled path; this covers test binaries.
+ORT_DYLIB_PATH = { value = "binaries/onnxruntime/onnxruntime.dll", relative = true }
