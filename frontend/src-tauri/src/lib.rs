@@ -44,8 +44,10 @@ pub mod audio;
 pub mod config;
 pub mod console_utils;
 pub mod database;
+pub mod hotkeys;
 pub mod notifications;
 pub mod onboarding;
+pub mod overlay;
 pub mod parakeet_engine;
 pub mod state;
 pub mod tray;
@@ -557,6 +559,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    hotkeys::registry::on_shortcut(app, shortcut, event.state)
+                })
+                .build(),
+        )
+        .manage(hotkeys::registry::HotkeyRegistryState::default())
         .manage(Arc::new(RwLock::new(
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
         )) as NotificationManagerState<tauri::Wry>)
@@ -669,6 +679,12 @@ pub fn run() {
             })
             .expect("Failed to initialize database");
 
+            // Meeting Copilot overlay (hidden until its hotkey or the settings button shows it).
+            if let Err(error) = overlay::window::create_overlay(_app.handle()) {
+                log::error!("Overlay window could not be created: {}", error);
+            }
+            hotkeys::registry::apply(_app.handle(), false);
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -741,6 +757,17 @@ pub fn run() {
             api::open_meeting_folder,
             api::open_external_url,
             api::save_markdown_export,
+            // Meeting Copilot overlay and hotkeys (Phase 1)
+            overlay::window::overlay_show,
+            overlay::window::overlay_hide,
+            overlay::window::overlay_toggle,
+            overlay::window::overlay_get_state,
+            overlay::window::overlay_set_opacity,
+            overlay::window::overlay_set_font_px,
+            overlay::window::overlay_reset_position,
+            hotkeys::registry::hotkeys_list,
+            hotkeys::registry::hotkeys_set,
+            hotkeys::registry::hotkeys_reset,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
             audio::recording_preferences::get_default_recordings_folder_path,
