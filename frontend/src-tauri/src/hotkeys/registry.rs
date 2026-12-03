@@ -168,13 +168,27 @@ fn run_action<R: Runtime>(app: &AppHandle<R>, action: HotkeyAction) {
             crate::tray::toggle_recording(app);
             Ok(())
         }
-        other => app
-            .emit_to(overlay::OVERLAY_LABEL, EVENT_OVERLAY_HOTKEY, other)
-            .map_err(|e| e.to_string()),
+        // The overlay also switches to the Suggestions tab for these (see `tabAfterHotkey`).
+        HotkeyAction::Suggest => {
+            tauri::async_runtime::spawn(crate::copilot::service::run_request(
+                app.clone(),
+                crate::copilot::prompt::Request::Suggest,
+            ));
+            notify_overlay(app, action)
+        }
+        HotkeyAction::OpenAsk => {
+            crate::copilot::service::open_ask(app).and_then(|_| notify_overlay(app, action))
+        }
+        other => notify_overlay(app, other),
     };
     if let Err(error) = result {
         log::warn!("Hotkey action {:?} failed: {}", action, error);
     }
+}
+
+fn notify_overlay<R: Runtime>(app: &AppHandle<R>, action: HotkeyAction) -> Result<(), String> {
+    app.emit_to(overlay::OVERLAY_LABEL, EVENT_OVERLAY_HOTKEY, action)
+        .map_err(|e| e.to_string())
 }
 
 fn list<R: Runtime>(app: &AppHandle<R>) -> Vec<HotkeyInfo> {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { RotateCcw } from 'lucide-react'
+import { ClaudeCliSettings } from '@/components/ClaudeCliSettings'
 import {
   type HotkeyInfo,
   type OverlayState,
@@ -105,6 +106,7 @@ export function CopilotOverlaySettings() {
 
   return (
     <div className="space-y-6">
+      <ClaudeCliSettings />
       <div className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between">
           <div>

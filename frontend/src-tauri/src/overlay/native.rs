@@ -11,9 +11,9 @@ mod imp {
     use super::*;
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowDisplayAffinity, GetWindowLongPtrW, IsWindowVisible, SetWindowLongPtrW,
-        ShowWindow, GWL_EXSTYLE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW,
+        GetForegroundWindow, GetWindowDisplayAffinity, GetWindowLongPtrW, IsWindowVisible,
+        SetForegroundWindow, SetWindowLongPtrW, ShowWindow, GWL_EXSTYLE, SW_HIDE,
+        SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
 
     fn hwnd<R: Runtime>(window: &WebviewWindow<R>) -> Option<HWND> {
@@ -63,6 +63,35 @@ mod imp {
         unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) }.ok()?;
         Some(affinity)
     }
+
+    /// Let the overlay take keyboard focus (the Ask box) and activate it. Returns the window
+    /// that had focus, so it can be given back. Works from a hotkey: the process that
+    /// receives `WM_HOTKEY` may take the foreground.
+    pub fn begin_text_input<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
+        let hwnd = hwnd(window)?;
+        unsafe {
+            let previous = GetForegroundWindow();
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as isize));
+            let _ = SetForegroundWindow(hwnd);
+            (!previous.is_invalid() && previous != hwnd).then_some(previous.0 as isize)
+        }
+    }
+
+    /// Make the overlay non-activating again and give focus back to `previous`.
+    pub fn end_text_input<R: Runtime>(window: &WebviewWindow<R>, previous: Option<isize>) {
+        if let Some(hwnd) = hwnd(window) {
+            unsafe {
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
+            }
+        }
+        if let Some(previous) = previous {
+            unsafe {
+                let _ = SetForegroundWindow(HWND(previous as *mut core::ffi::c_void));
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -84,6 +113,13 @@ mod imp {
     pub fn is_visible<R: Runtime>(window: &WebviewWindow<R>) -> bool {
         window.is_visible().unwrap_or(false)
     }
+
+    pub fn begin_text_input<R: Runtime>(window: &WebviewWindow<R>) -> Option<isize> {
+        let _ = window.set_focus();
+        None
+    }
+
+    pub fn end_text_input<R: Runtime>(_window: &WebviewWindow<R>, _previous: Option<isize>) {}
 
     pub fn display_affinity<R: Runtime>(_window: &WebviewWindow<R>) -> Option<u32> {
         None

@@ -43,6 +43,7 @@ pub mod api;
 pub mod audio;
 pub mod config;
 pub mod console_utils;
+pub mod copilot;
 pub mod database;
 pub mod hotkeys;
 pub mod notifications;
@@ -686,6 +687,9 @@ pub fn run() {
             }
             hotkeys::registry::apply(_app.handle(), false);
 
+            // Meeting Copilot (Phase 4): live help from the `claude` CLI.
+            copilot::service::setup(_app.handle());
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -779,6 +783,12 @@ pub fn run() {
             script::commands::script_set_font_px,
             script::commands::script_set_speed,
             script::commands::script_get_active,
+            copilot::service::copilot_get_status,
+            copilot::service::copilot_set_model,
+            copilot::service::copilot_suggest,
+            copilot::service::copilot_ask,
+            copilot::service::copilot_close_ask,
+            copilot::service::copilot_check_health,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
             audio::recording_preferences::get_default_recordings_folder_path,
@@ -861,6 +871,7 @@ pub fn run() {
                             );
                         }
                     });
+                    copilot::service::cleanup(_app_handle);
                     log::info!("Application cleanup complete");
                 }
                 _ => {}

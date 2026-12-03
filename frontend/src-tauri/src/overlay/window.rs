@@ -160,6 +160,25 @@ pub fn hide_overlay<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     Ok(())
 }
 
+/// Show the overlay and let it take keyboard focus for typing (the Ask box). Returns the
+/// window that had focus before.
+pub fn begin_text_input<R: Runtime>(app: &AppHandle<R>) -> Result<Option<isize>, String> {
+    if !is_overlay_visible(app) {
+        show_overlay(app)?;
+    }
+    let window = overlay(app)?;
+    let previous = native::begin_text_input(&window);
+    let _ = window.set_focus();
+    Ok(previous)
+}
+
+/// Make the overlay non-activating again and give focus back to `previous`.
+pub fn end_text_input<R: Runtime>(app: &AppHandle<R>, previous: Option<isize>) {
+    if let Ok(window) = overlay(app) {
+        native::end_text_input(&window, previous);
+    }
+}
+
 pub fn toggle_overlay<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     if is_overlay_visible(app) {
         hide_overlay(app)
