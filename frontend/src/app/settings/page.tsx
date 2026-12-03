@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, PanelTop } from 'lucide-react';
+import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, PanelTop, ScrollText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
@@ -9,6 +9,7 @@ import { TranscriptSettings } from '@/components/TranscriptSettings';
 import { RecordingSettings } from '@/components/RecordingSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { CopilotOverlaySettings } from '@/components/CopilotOverlaySettings';
+import { ScriptLibrarySettings } from '@/components/ScriptLibrarySettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
@@ -18,6 +19,7 @@ const TABS = [
   { value: 'recording', label: 'Recordings', icon: Mic },
   { value: 'Transcriptionmodels', label: 'Transcription', icon: DatabaseIcon },
   { value: 'overlay', label: 'Overlay & hotkeys', icon: PanelTop },
+  { value: 'scripts', label: 'Scripts', icon: ScrollText },
 ] as const;
 
 export default function SettingsPage() {
@@ -121,6 +123,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="overlay">
               <CopilotOverlaySettings />
+            </TabsContent>
+            <TabsContent value="scripts">
+              <ScriptLibrarySettings />
             </TabsContent>
           </Tabs>
         </div>

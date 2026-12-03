@@ -49,6 +49,7 @@ pub mod notifications;
 pub mod onboarding;
 pub mod overlay;
 pub mod parakeet_engine;
+pub mod script;
 pub mod state;
 pub mod tray;
 pub mod utils;
@@ -768,6 +769,16 @@ pub fn run() {
             hotkeys::registry::hotkeys_list,
             hotkeys::registry::hotkeys_set,
             hotkeys::registry::hotkeys_reset,
+            // Script library (Phase 2)
+            script::commands::script_list,
+            script::commands::script_get_settings,
+            script::commands::script_import_pick,
+            script::commands::script_import_paths,
+            script::commands::script_delete,
+            script::commands::script_set_active,
+            script::commands::script_set_font_px,
+            script::commands::script_set_speed,
+            script::commands::script_get_active,
             audio::recording_preferences::get_recording_preferences,
             audio::recording_preferences::set_recording_preferences,
             audio::recording_preferences::get_default_recordings_folder_path,
