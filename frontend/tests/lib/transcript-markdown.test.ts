@@ -28,6 +28,24 @@ describe('transcript markdown export', () => {
     expect(markdown).toBe('# Call\n\n**[14:30:05]** Legacy row.\n');
   });
 
+  test('labels each turn Me or Others when the speaker is known', () => {
+    const markdown = transcriptToMarkdown({
+      title: 'Call',
+      createdAt: '2026-12-03',
+      transcripts: [
+        { ...segment('My question.', 1), speaker: 'mic' },
+        { ...segment('Their answer.', 4), speaker: 'system' },
+        { ...segment('Old row.', 9), speaker: undefined },
+      ],
+    });
+    expect(markdown).toBe(
+      '# Call\n\nDate: 2026-12-03\n\n' +
+      '**[00:01] Me:** My question.\n\n' +
+      '**[00:04] Others:** Their answer.\n\n' +
+      '**[00:09]** Old row.\n',
+    );
+  });
+
   test('says so when there is no transcript', () => {
     expect(transcriptToMarkdown({ title: '', createdAt: '2026-11-30', transcripts: [] }))
       .toBe('# Untitled meeting\n\nDate: 2026-11-30\n\n_No transcript._\n');

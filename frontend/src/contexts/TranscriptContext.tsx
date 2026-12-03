@@ -7,6 +7,7 @@ import { useRecordingState } from './RecordingStateContext';
 import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
 import { indexedDBService } from '@/services/indexedDBService';
+import { parseSpeaker } from '@/lib/speaker';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
@@ -315,6 +316,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             audio_start_time: update.audio_start_time,
             audio_end_time: update.audio_end_time,
             duration: update.duration,
+            speaker: parseSpeaker(update.speaker),
           };
 
           // Add to buffer
@@ -383,6 +385,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
             audio_start_time: segment.audio_start_time,
             audio_end_time: segment.audio_end_time,
             duration: segment.duration,
+            speaker: parseSpeaker(segment.speaker),
           }));
 
           setTranscripts(formattedTranscripts);
@@ -424,6 +427,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       audio_start_time: update.audio_start_time,
       audio_end_time: update.audio_end_time,
       duration: update.duration,
+      speaker: parseSpeaker(update.speaker),
     };
 
     setTranscripts(prev => {

@@ -190,6 +190,12 @@ export function RecordingSettings({ onSave }: RecordingSettingsProps) {
               disabled={saving || isRecording}
             />
           </div>
+
+          <p className="text-sm text-gray-600 mt-4">
+            <span className="font-medium text-gray-800">Me / Others labels:</span> each transcript line is labelled by
+            comparing how loud your microphone and the call audio are. Wear headphones for the most accurate labels:
+            with speakers, your microphone also hears the other people and their lines can be labelled &quot;Me&quot;.
+          </p>
         </div>
       </div>
     </div>

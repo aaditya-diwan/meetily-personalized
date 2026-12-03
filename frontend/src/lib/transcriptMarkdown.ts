@@ -1,9 +1,10 @@
 import type { Transcript } from '@/types';
+import { speakerLabel } from '@/lib/speaker';
 
 export interface MarkdownExportInput {
   title: string;
   createdAt: string;
-  transcripts: Pick<Transcript, 'text' | 'timestamp' | 'audio_start_time'>[];
+  transcripts: (Pick<Transcript, 'text' | 'timestamp' | 'audio_start_time'> & { speaker?: string | null })[];
 }
 
 /** `YYYY-MM-DD` from an ISO-like date string, or null when it doesn't start with one. */
@@ -35,7 +36,11 @@ export function transcriptToMarkdown({ title, createdAt, transcripts }: Markdown
   const paragraphs = transcripts
     .map(segment => ({ ...segment, text: segment.text.trim() }))
     .filter(segment => segment.text.length > 0)
-    .map(segment => `**${segmentTime(segment.audio_start_time, segment.timestamp)}** ${segment.text}`);
+    .map(segment => {
+      const label = speakerLabel(segment.speaker);
+      const time = segmentTime(segment.audio_start_time, segment.timestamp);
+      return label ? `**${time} ${label}:** ${segment.text}` : `**${time}** ${segment.text}`;
+    });
   parts.push(...(paragraphs.length > 0 ? paragraphs : ['_No transcript._']));
 
   return `${parts.join('\n\n')}\n`;

@@ -14,6 +14,7 @@ import {
   tabAfterHotkey,
 } from '@/lib/overlay'
 import { ScriptPanel } from '@/components/overlay/ScriptPanel'
+import { TranscriptPanel } from '@/components/overlay/TranscriptPanel'
 
 const TAB_LABELS: Record<OverlayTab, { label: string; hint: string }> = {
   suggestions: { label: 'Suggestions', hint: 'Ctrl+Alt+1' },
@@ -21,10 +22,7 @@ const TAB_LABELS: Record<OverlayTab, { label: string; hint: string }> = {
   transcript: { label: 'Transcript', hint: 'Ctrl+Alt+3' },
 }
 
-const EMPTY_TEXT: Record<Exclude<OverlayTab, 'script'>, string> = {
-  suggestions: 'Suggestions will appear here during a meeting.',
-  transcript: 'The live transcript will appear here while recording.',
-}
+const SUGGESTIONS_EMPTY_TEXT = 'Suggestions will appear here during a meeting.'
 
 const TONE_CLASS = {
   ok: 'text-emerald-300',
@@ -113,13 +111,14 @@ export default function OverlayPage() {
           ))}
         </div>
 
-        {/* Content. The script panel stays mounted so script hotkeys and the scroll position
-            survive switching tabs. */}
+        {/* Content. The script and transcript panels stay mounted so script hotkeys, scroll
+            positions and the live transcript survive switching tabs. */}
         <div className="min-h-0 flex-1" role="tabpanel">
           <ScriptPanel active={tab === 'script'} />
-          {tab !== 'script' && (
+          <TranscriptPanel active={tab === 'transcript'} />
+          {tab === 'suggestions' && (
             <div className="h-full overflow-y-auto px-3 py-3 leading-relaxed">
-              <p className="text-white/50">{EMPTY_TEXT[tab]}</p>
+              <p className="text-white/50">{SUGGESTIONS_EMPTY_TEXT}</p>
             </div>
           )}
         </div>

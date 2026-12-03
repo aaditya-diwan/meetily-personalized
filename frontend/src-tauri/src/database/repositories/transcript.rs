@@ -1,7 +1,8 @@
 use crate::api::{TranscriptSearchResult, TranscriptSegment};
+use crate::audio::speaker::Speaker;
 use chrono::Utc;
-use sqlx::{Connection, Error as SqlxError, SqlitePool};
 use log::{error, info};
+use sqlx::{Connection, Error as SqlxError, SqlitePool};
 use uuid::Uuid;
 
 pub struct TranscriptsRepository;
@@ -47,8 +48,8 @@ impl TranscriptsRepository {
         for segment in transcripts {
             let transcript_id = format!("transcript-{}", Uuid::new_v4());
             let result = sqlx::query(
-                "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO transcripts (id, meeting_id, transcript, timestamp, audio_start_time, audio_end_time, duration, speaker)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
             )
             .bind(&transcript_id)
             .bind(&meeting_id)
@@ -57,11 +58,22 @@ impl TranscriptsRepository {
             .bind(segment.audio_start_time)
             .bind(segment.audio_end_time)
             .bind(segment.duration)
+            // Only the two known labels are stored; anything else is no label.
+            .bind(
+                segment
+                    .speaker
+                    .as_deref()
+                    .and_then(Speaker::from_column)
+                    .map(Speaker::as_column),
+            )
             .execute(&mut *transaction)
             .await;
 
             if let Err(e) = result {
-                error!("Failed to save transcript segment for meeting {}", meeting_id);
+                error!(
+                    "Failed to save transcript segment for meeting {}",
+                    meeting_id
+                );
                 transaction.rollback().await?;
                 return Err(e);
             }
@@ -139,5 +151,52 @@ impl TranscriptsRepository {
             }
             None => transcript.chars().take(200).collect(), // Fallback to the start of the transcript
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::repositories::meeting::MeetingsRepository;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    fn segment(text: &str, start: f64, speaker: Option<&str>) -> TranscriptSegment {
+        TranscriptSegment {
+            id: text.to_string(),
+            text: text.to_string(),
+            timestamp: "10:00:00".to_string(),
+            audio_start_time: Some(start),
+            audio_end_time: Some(start + 1.0),
+            duration: Some(1.0),
+            speaker: speaker.map(str::to_string),
+        }
+    }
+
+    #[tokio::test]
+    async fn speaker_labels_are_saved_and_loaded() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        let segments = [
+            segment("a", 0.0, Some("mic")),
+            segment("b", 1.0, Some("system")),
+            segment("c", 2.0, None),
+            segment("d", 3.0, Some("not-a-speaker")),
+        ];
+        let meeting_id =
+            TranscriptsRepository::save_transcript(&pool, "Synthetic", &segments, None)
+                .await
+                .unwrap();
+        let (rows, total) =
+            MeetingsRepository::get_meeting_transcripts_paginated(&pool, &meeting_id, 10, 0)
+                .await
+                .unwrap();
+        assert_eq!(total, 4);
+        let speakers: Vec<Option<&str>> = rows.iter().map(|r| r.speaker.as_deref()).collect();
+        assert_eq!(speakers, vec![Some("mic"), Some("system"), None, None]);
     }
 }

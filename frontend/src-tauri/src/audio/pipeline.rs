@@ -13,7 +13,8 @@ use super::audio_processing::{
 };
 use super::devices::AudioDevice;
 use super::recording_state::{AudioChunk, AudioError, DeviceType, RecordingState};
-use super::vad::ContinuousVadProcessor;
+use super::speaker::{label_and_split, EnergyTimeline};
+use super::vad::{ContinuousVadProcessor, SpeechSegment};
 
 /// How long a silence must last before the VAD closes a speech segment, and
 /// therefore how long the audio clips handed to the ASR engine are.
@@ -1070,6 +1071,9 @@ pub struct AudioPipeline {
     // PROFESSIONAL AUDIO MIXING: Ring buffer + RMS-based mixer
     ring_buffer: AudioMixerRingBuffer,
     mixer: ProfessionalAudioMixer,
+    // Meeting Copilot: microphone vs system energy per slice, on the VAD clock, for the
+    // Me / Others labels. VAD itself still sees only the mixed signal.
+    energy: EnergyTimeline,
 }
 
 impl AudioPipeline {
@@ -1156,6 +1160,7 @@ impl AudioPipeline {
             // Initialize professional audio mixing
             ring_buffer,
             mixer,
+            energy: EnergyTimeline::new(sample_rate),
         })
     }
 
@@ -1241,33 +1246,55 @@ impl AudioPipeline {
         // Previous 2x gain was causing excessive limiting/distortion
         let mixed_with_gain = mixed_clean;
 
+        // Meeting Copilot: remember who was loud in this window, on the VAD's clock, so the
+        // segments VAD returns can be labelled Me / Others. VAD input is unchanged.
+        self.energy
+            .push_window(mic_window, sys_window, mixed_with_gain.len());
+
         // STEP 3: Send mixed audio for transcription (VAD + Parakeet)
         match self.vad_processor.process_audio(&mixed_with_gain) {
             Ok(speech_segments) => {
                 for segment in speech_segments {
-                    let duration_ms = segment.end_timestamp_ms - segment.start_timestamp_ms;
-                    if segment.samples.len() >= 800 {
-                        self.log_stats.record_segment(duration_ms);
-                        let transcription_chunk = AudioChunk {
-                            data: segment.samples,
-                            sample_rate: 16000,
-                            timestamp: segment.start_timestamp_ms / 1000.0,
-                            chunk_id: self.chunk_id_counter,
-                            device_type: DeviceType::Microphone,
-                        };
-                        if self.transcription_sender.send(transcription_chunk).is_err() {
-                            self.log_stats.send_failures += 1;
-                        } else {
-                            self.chunk_id_counter += 1;
-                        }
-                    } else {
-                        self.log_stats.short += 1;
-                    }
+                    self.dispatch_segment(segment);
                 }
             }
             Err(error) => self
                 .log_stats
                 .record_vad_failure(VadOperation::Process, &error),
+        }
+    }
+
+    /// Send one VAD speech segment to transcription.
+    fn dispatch_segment(&mut self, segment: SpeechSegment) {
+        let duration_ms = segment.end_timestamp_ms - segment.start_timestamp_ms;
+        if segment.samples.len() >= 800 {
+            self.log_stats.record_segment(duration_ms);
+            // One chunk per speaker turn; the speaker travels in `device_type`.
+            let turns = label_and_split(
+                &self.energy,
+                &segment.samples,
+                16000,
+                segment.start_timestamp_ms,
+                segment.end_timestamp_ms,
+            );
+            for (data, start_ms, speaker) in turns {
+                let transcription_chunk = AudioChunk {
+                    data,
+                    sample_rate: 16000,
+                    timestamp: start_ms / 1000.0,
+                    chunk_id: self.chunk_id_counter,
+                    device_type: speaker.device(),
+                };
+                if self.transcription_sender.send(transcription_chunk).is_err() {
+                    self.log_stats.send_failures += 1;
+                } else {
+                    self.chunk_id_counter += 1;
+                }
+            }
+            // Later segments start after this one (less the VAD's pre-speech pad).
+            self.energy.prune_before(segment.end_timestamp_ms - 2000.0);
+        } else {
+            self.log_stats.short += 1;
         }
     }
 
@@ -1277,24 +1304,7 @@ impl AudioPipeline {
         match self.vad_processor.flush() {
             Ok(final_segments) => {
                 for segment in final_segments {
-                    let duration_ms = segment.end_timestamp_ms - segment.start_timestamp_ms;
-                    if segment.samples.len() >= 800 {
-                        self.log_stats.record_segment(duration_ms);
-                        let transcription_chunk = AudioChunk {
-                            data: segment.samples,
-                            sample_rate: 16000,
-                            timestamp: segment.start_timestamp_ms / 1000.0,
-                            chunk_id: self.chunk_id_counter,
-                            device_type: DeviceType::Microphone,
-                        };
-                        if self.transcription_sender.send(transcription_chunk).is_err() {
-                            self.log_stats.send_failures += 1;
-                        } else {
-                            self.chunk_id_counter += 1;
-                        }
-                    } else {
-                        self.log_stats.short += 1;
-                    }
+                    self.dispatch_segment(segment);
                 }
             }
             Err(error) => self
