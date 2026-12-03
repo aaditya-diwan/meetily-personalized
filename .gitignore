@@ -77,3 +77,12 @@ experiments/
 target/
 
 frontend/src-tauri/binaries/
+# Copilot fork: never commit binaries or model weights (Phase 0)
+*.exe
+*.dll
+*.pdb
+*.msi
+*.onnx
+*.gguf
+*.ggml
+*.bin

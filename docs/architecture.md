@@ -52,10 +52,7 @@ The supported application uses Tauri commands and events, not a separate FastAPI
 
 [pipeline.rs](../frontend/src-tauri/src/audio/pipeline.rs) receives asynchronous microphone and system-audio chunks, converts input to mono, resamples when necessary, and buffers samples for mixing.
 
-The mixed audio has two consumers with different requirements:
-
-- **Recording:** mixed audio is sent to [recording_saver.rs](../frontend/src-tauri/src/audio/recording_saver.rs), which uses incremental saving and tracks recording metadata and transcript segments.
-- **Transcription:** [vad.rs](../frontend/src-tauri/src/audio/vad.rs) selects speech segments and resamples them for the transcription workers. Silence filtering must not remove audio from the recording output.
+The mixed audio has one consumer: transcription. [vad.rs](../frontend/src-tauri/src/audio/vad.rs) selects speech segments and resamples them for the transcription workers. This fork never saves audio to disk (Meeting Copilot Phase 0b): [recording_saver.rs](../frontend/src-tauri/src/audio/recording_saver.rs) only keeps the meeting folder's transcript segments and metadata.
 
 The input-processing target is 48 kHz; VAD-selected transcription segments are sent at 16 kHz. Timing and buffering settings belong to the implementation, so inspect the current code rather than assuming a fixed mixing-window duration. During shutdown, the pipeline drains its channel and flushes remaining speech before completing.
 
@@ -71,6 +68,6 @@ For audio changes, start in the relevant subsystem:
 
 ## Transcription and Model Management
 
-Local speech recognition is implemented through the Whisper and Parakeet providers under [audio/transcription/](../frontend/src-tauri/src/audio/transcription/). Whisper model discovery, downloads, loading, and cached context are managed by [whisper_engine.rs](../frontend/src-tauri/src/whisper_engine/whisper_engine.rs).
+Local speech recognition is implemented through the Parakeet provider under [audio/transcription/](../frontend/src-tauri/src/audio/transcription/). Parakeet model discovery, downloads and loading are managed by [parakeet_engine/](../frontend/src-tauri/src/parakeet_engine/). Whisper was removed in Meeting Copilot Phase 0b.
 
-Model directories and acceleration behavior depend on application configuration and the compiled backend. Use the current initialization and loading code as the source of truth rather than hardcoding storage paths or assuming runtime GPU fallback. See the [build instructions](BUILDING.md) and [GPU acceleration guide](GPU_ACCELERATION.md) for platform setup.
+Model directories depend on application configuration. Use the current initialization and loading code as the source of truth rather than hardcoding storage paths. Parakeet runs on the CPU through ONNX Runtime. See the [build instructions](BUILDING.md) for platform setup.

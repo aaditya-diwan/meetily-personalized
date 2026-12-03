@@ -6,12 +6,8 @@ import {
 } from '../../src/lib/transcription-model-readiness';
 
 describe('transcription model readiness', () => {
-  test('uses Whisper commands when Whisper is the configured provider', () => {
-    expect(getProviderCommands('localWhisper')).toEqual({
-      initialize: 'whisper_init',
-      hasAvailableModels: 'whisper_has_available_models',
-      getAvailableModels: 'whisper_get_available_models',
-    });
+  test('a legacy localWhisper config uses Parakeet, the only local engine', () => {
+    expect(getProviderCommands('localWhisper')).toEqual(getProviderCommands('parakeet'));
   });
 
   test('uses Parakeet commands when Parakeet is the configured provider', () => {

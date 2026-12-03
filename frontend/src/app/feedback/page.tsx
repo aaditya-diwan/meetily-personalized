@@ -26,16 +26,6 @@ const cards = [
       { label: 'YouTube', url: 'https://www.youtube.com/@meetily', icon: 'youtube' },
     ],
   },
-  {
-    title: 'Evaluating Meetily for your team?',
-    description: 'Explore deployment and support options for using Meetily across your organization.',
-    links: [{ label: 'Explore team options', url: 'https://meetily.ai/enterprise?utm_source=open-source' }],
-  },
-  {
-    title: 'Need more from Meetily?',
-    description: 'Get speaker identification, automatic meeting detection, and API, CLI, and MCP access with Meetily PRO.',
-    links: [{ label: 'Explore PRO', url: 'https://meetily.ai/pro?utm_source=open-source' }],
-  },
 ];
 
 async function openExternalLink(url: string) {

@@ -1,5 +1,7 @@
 ## 🐧 Building on Linux
 
+> **Meeting Copilot fork:** this upstream guide is out of date. Whisper, its GPU features and the `dev-gpu.sh` / `build-gpu.sh` scripts were removed in Phase 0b. Transcription runs on the CPU (Parakeet via ONNX Runtime). Build with `pnpm run tauri:dev` / `pnpm run tauri:build` from `frontend/`. This fork is developed and checked on Windows only.
+
 This guide helps you build Meetily on Linux with **automatic GPU acceleration**. The build system detects your hardware and configures the best performance automatically.
 
 ---
