@@ -22,8 +22,8 @@ pub struct MonitorArea {
     pub height: u32,
 }
 
-/// Default overlay size in logical pixels (approved for Phase 1).
-pub const DEFAULT_SIZE: (u32, u32) = (420, 560);
+/// Default overlay size in logical pixels (Phase 1 approved 420 × 560; enlarged in Phase 6b).
+pub const DEFAULT_SIZE: (u32, u32) = (520, 680);
 /// Smallest overlay size in logical pixels.
 pub const MIN_SIZE: (u32, u32) = (280, 200);
 /// Gap kept between the default position and the monitor edge, in logical pixels.
@@ -148,12 +148,12 @@ mod tests {
     fn first_run_goes_top_right_of_the_primary_monitor() {
         assert_eq!(
             place_overlay(None, &[LEFT, RIGHT], 0, 1.0),
-            rect(1920 - 24 - 420, 24, 420, 560)
+            rect(1920 - 24 - 520, 24, 520, 680)
         );
         // Defaults are logical pixels: scaled on a 150% primary monitor.
         assert_eq!(
             place_overlay(None, &[LEFT, RIGHT], 1, 1.5),
-            rect(1920 + 2560 - 36 - 630, -200 + 36, 630, 840)
+            rect(1920 + 2560 - 36 - 780, -200 + 36, 780, 1020)
         );
     }
 
@@ -207,6 +207,6 @@ mod tests {
     fn no_monitors_reported_keeps_the_saved_rectangle_or_the_default() {
         let saved = rect(10, 20, 420, 560);
         assert_eq!(place_overlay(Some(saved), &[], 0, 1.0), saved);
-        assert_eq!(place_overlay(None, &[], 0, 1.0), rect(0, 0, 420, 560));
+        assert_eq!(place_overlay(None, &[], 0, 1.0), rect(0, 0, 520, 680));
     }
 }

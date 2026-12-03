@@ -20,12 +20,12 @@ A personal Windows app, built on Meetily, that sits invisibly over browser meeti
 | --- | --- |
 | Fork strategy | Hard fork: never merge upstream Meetily. Unused features are removed, not hidden |
 | Meetings | Internal team meetings and presentations from a script |
-| Overlay | One free-floating, draggable window that remembers its position; dark, semi-transparent with adjustable opacity; always clickable (no click-through) |
+| Overlay | One free-floating, draggable window (default 520 × 680 px since Phase 6b) that remembers its position; dark, semi-transparent with adjustable opacity; always clickable (no click-through) |
 | Overlay focus | Never steals focus: clicking, dragging and scrolling leave keyboard focus in the browser. Only the ask box takes focus, and it returns focus on Enter/Esc |
 | Overlay tabs | Suggestions, Script, Transcript; one shown at a time, switched by hotkey |
 | Invisibility | Excluded from screen capture; hidden from the taskbar and Alt-Tab; must survive a full-screen share on any monitor |
 | Safety | Status icon showing capture protection is active; panic-hide hotkey |
-| Suggestions | Hotkey only (no auto-trigger). The suggest hotkey always proposes **my best next point to say** (it doesn't try to answer the last question; that's what the ask box is for). Sends the last 2–3 min of transcript plus the meeting's files and the selected profile. Answer = one ready-to-say sentence + supporting bullets. Suggestions scroll within the session and are never saved |
+| Suggestions | Hotkey only (no auto-trigger). The suggest hotkey always proposes **my best next point to say** (it doesn't try to answer the last question; that's what the ask box is for). Sends the last 2–3 min of transcript plus the meeting's files and the selected profile. Answer = one ready-to-say sentence + supporting bullets; code questions instead get a one-line approach, one fenced code block, then up to 3 bullets (Phase 6b). Replies render as inert Markdown with syntax-coloured code. Suggestions scroll within the session and are never saved |
 | Ask box | Small input box for typing a question during the meeting |
 | Grounding | My files first, then Claude's general knowledge |
 | Profiles | Several "about me" profiles (.md); pick one per meeting |
@@ -56,6 +56,9 @@ Every approved change to §1 is recorded here, newest first.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-03 | Phase 6b answer shape (approved, changes the fixed Suggestions decision): normal requests keep one ready-to-say sentence + 2–4 bullets; requests about code get one sentence on the approach, one fenced block tagged ```` ```<language> ```` (about 25 lines at most), then up to 3 bullets on complexity, edge cases or trade-offs. The system prompt also forbids headings and tables (the overlay renders CommonMark without GitHub extensions). | The user found code answers hard to read in the sentence + bullets shape. "Adaptive shape" chosen. |
+| 2026-12-03 | Phase 6b rendering: replies render through `react-markdown` (already a dependency) with the Script tab's inert rules (raw HTML skipped, links as plain text, images as alt text), plus `rehype-highlight` =7.0.2 (brings `lowlight` 3 and `highlight.js` 11, common languages only) with `detect: false`, so only fences that name a language are coloured. The colour theme is our own CSS in `globals.css`, scoped to replies (no highlight.js stylesheet import). Each code block shows its language and a Wrap toggle; long lines scroll sideways by default, and the wrap choice applies to all blocks and is kept in the overlay's `localStorage` (`copilotWrapCode`). No copy button. | Syntax colours, a wrap toggle and no copy button were chosen by the user. `rehype-highlight` only adds `<span class>` elements, so replies stay inert. A copy button would have needed a clipboard plugin, because the overlay never takes focus. |
+| 2026-12-03 | Phase 6b overlay size: default 520 × 680 logical px (was 420 × 560 from Phase 1). A saved position and size still win; **Reset position** in the overlay settings applies the new default. | The user asked for a slightly bigger overlay; 520 px fits about 60 code characters per line at 15 px text and fits a 1080p screen at 125% scaling. |
 | 2026-12-03 | Phase 6 defaults (approved): the user's own OAuth client (ID in `calendar.json`, optional secret in Credential Manager); browser sign-in with a `127.0.0.1` loopback port, PKCE S256, scope `calendar.readonly`, 5-minute timeout; primary calendar only, today plus 7 days, fetched on opening the home screen or Refresh; picking an event creates or reuses its meeting record, and recording saves into it; attendees are stored but not sent to Claude. | User approved the proposal. |
 | 2026-12-03 | Calendar dependencies: `keyring` =3.6.3 (`windows-native`), not 4.x; `windows` gains `Win32_UI_Shell` to open the browser (no plugin); `sha2` =0.10.9 becomes a normal dependency (already in the lockfile as a build dependency). No `base64` or `rand`: the PKCE verifier and `state` are hex from v4 UUIDs (OS random source), and base64url is a small tested function. | keyring 4.x split into `keyring-core` plus per-platform store crates; 3.6.3 is the plan's single crate. Fewest new packages: only `keyring` was added to the lockfile. |
 | 2026-12-03 | Calendar error handling: a refused refresh token is recognised by the OAuth error code `invalid_grant` (Google doesn't document its HTTP status); it deletes the stored token, sets `needs_reconnect` and shows "Google Calendar access was removed. Reconnect". A 401 from the Calendar API refreshes the access token once, then counts as revoked. The client secret is sent only when one is saved. Saving a different client ID deletes the refresh token. | Google docs (checked 2026-12-03): desktop apps are public clients; revoked or expired tokens give `invalid_grant`. A token can't be refreshed with another client. |
@@ -297,6 +300,15 @@ The goal is to label each transcript turn by speaker role without changing the V
 **Acceptance**
 - After a one-time sign-in, events appear.
 - Revoking access in my Google account shows a clean "reconnect" message.
+
+### Phase 6b — Readable answers (added at the user's request)
+
+- Code questions get their own answer shape (see the decisions log), and replies render as inert Markdown with syntax-coloured code blocks, a language label and a Wrap toggle.
+- The default overlay size grows to 520 × 680.
+
+**Acceptance**
+- A code question on any model returns one sentence, one coloured code block and up to 3 bullets; other requests keep the sentence + bullets shape.
+- Long code lines scroll sideways and wrap after the toggle; the choice survives an app restart.
 
 ### Phase 7 — Retention and startup
 

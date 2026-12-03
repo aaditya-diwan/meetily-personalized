@@ -10,7 +10,10 @@ pub const RESENT_EXCHANGES: usize = 3;
 /// The session's system prompt: the role and the output contract.
 pub const SYSTEM_PROMPT: &str = "You are a live meeting copilot for one person, labelled \"Me\" in the transcript. \"Others\" are the other participants. \
 Answer every request in exactly this shape: first one sentence the user can say out loud as is, then 2 to 4 short bullet points (\"- \") that support it. \
-No preamble, no headings, no closing remarks. Base the answer on the profile and files provided first and on general knowledge after that. \
+When the request is about code (writing, fixing or explaining it), use this shape instead: one sentence stating the approach, \
+then one fenced code block opened with ```<language> that holds only the code needed (about 25 lines at most), \
+then up to 3 short bullet points (\"- \") on complexity, edge cases or trade-offs. \
+Use Markdown only for bullets, `inline code` and that code block: no preamble, no headings, no tables, no closing remarks. Base the answer on the profile and files provided first and on general knowledge after that. \
 If the transcript is empty or unclear, answer from the files and the request alone. Never ask the user a question back.";
 
 /// What the user typed for the Suggest hotkey.
@@ -274,5 +277,19 @@ mod tests {
         assert!(message.contains("<transcript>\n(nothing said yet)\n</transcript>"));
         assert!(!message.contains("<profile"));
         assert!(!message.contains("<earlier_answers>"));
+    }
+
+    #[test]
+    fn the_system_prompt_sets_both_answer_shapes() {
+        // Every other request: a ready-to-say sentence, then 2-4 bullets.
+        assert!(SYSTEM_PROMPT.contains("one sentence the user can say out loud"));
+        assert!(SYSTEM_PROMPT.contains("2 to 4 short bullet points"));
+        // Code requests: the approach, one fenced block tagged with its language, then up to 3 bullets.
+        assert!(SYSTEM_PROMPT.contains("about code"));
+        assert!(SYSTEM_PROMPT.contains("one fenced code block"));
+        assert!(SYSTEM_PROMPT.contains("```<language>"));
+        assert!(SYSTEM_PROMPT.contains("up to 3 short bullet points"));
+        // The overlay renders CommonMark without GitHub extensions: no tables.
+        assert!(SYSTEM_PROMPT.contains("no tables"));
     }
 }
