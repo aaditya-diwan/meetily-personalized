@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { RecordingControls } from '@/components/RecordingControls';
 import { CopilotContextBar } from '@/components/CopilotContextBar';
+import { CalendarBar } from '@/components/CalendarBar';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -221,6 +222,7 @@ export default function Home() {
                 }}
               >
                 <div className="w-2/3 max-w-[750px] flex flex-col items-center gap-3">
+                  <CalendarBar isRecording={recordingState.isRecording} />
                   <CopilotContextBar isRecording={recordingState.isRecording} onScratchStart={handleScratchStart} />
                   <div className="bg-white rounded-full shadow-lg flex items-center">
                     <RecordingControls

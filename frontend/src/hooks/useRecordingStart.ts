@@ -12,6 +12,19 @@ import {
   type ModelWithStatus,
 } from '@/lib/transcription-model-readiness';
 import { toast } from 'sonner';
+import { type CalendarStatus, setRecordingInto, targetMeeting } from '@/lib/calendar';
+
+/** The title for a new recording: the picked calendar meeting's, if any (Meeting Copilot Phase 6). */
+async function titleForStart(scratch: boolean, fallback: () => string): Promise<string> {
+  if (scratch) {
+    setRecordingInto(null);
+    return 'Scratch session';
+  }
+  const status = await invoke<CalendarStatus>('calendar_get_status').catch(() => null);
+  const meeting = targetMeeting(status, scratch);
+  setRecordingInto(meeting);
+  return meeting?.title ?? fallback();
+}
 
 const TRANSCRIPTION_RUNTIME_START_ERROR_CODE = 'TRANSCRIPTION_RUNTIME_INITIALIZATION_FAILED';
 const TRANSCRIPTION_RUNTIME_USER_MESSAGE = 'Speech recognition could not initialize. Restart Meetily. If the problem continues, repair or reinstall the app.';
@@ -147,7 +160,7 @@ export function useRecordingStart(
 
       console.log('Selected transcription model ready - setting up meeting title and state');
 
-      const randomTitle = scratch ? 'Scratch session' : generateMeetingTitle();
+      const randomTitle = await titleForStart(scratch, generateMeetingTitle);
       setMeetingTitle(randomTitle);
 
       // Set STARTING status before initiating backend recording
@@ -240,7 +253,7 @@ export function useRecordingStart(
           // Start the actual backend recording
           try {
             // Generate meeting title
-            const generatedMeetingTitle = generateMeetingTitle();
+            const generatedMeetingTitle = await titleForStart(false, generateMeetingTitle);
 
             // Set STARTING status before initiating backend recording
             setStatus(RecordingStatus.STARTING, 'Initializing recording...');
@@ -334,7 +347,7 @@ export function useRecordingStart(
 
       try {
         // Generate meeting title
-        const generatedMeetingTitle = generateMeetingTitle();
+        const generatedMeetingTitle = await titleForStart(false, generateMeetingTitle);
 
         // Set STARTING status before initiating backend recording
         setStatus(RecordingStatus.STARTING, 'Initializing recording...');

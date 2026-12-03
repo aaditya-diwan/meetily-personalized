@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, PanelTop, ScrollText, UserRound } from 'lucide-react';
+import { ArrowLeft, Settings2, Mic, Database as DatabaseIcon, PanelTop, ScrollText, UserRound, CalendarDays } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
@@ -11,6 +11,7 @@ import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { CopilotOverlaySettings } from '@/components/CopilotOverlaySettings';
 import { ScriptLibrarySettings } from '@/components/ScriptLibrarySettings';
 import { ProfileSettings } from '@/components/ProfileSettings';
+import { CalendarSettings } from '@/components/CalendarSettings';
 import { useConfig } from '@/contexts/ConfigContext';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
@@ -22,6 +23,7 @@ const TABS = [
   { value: 'overlay', label: 'Overlay & hotkeys', icon: PanelTop },
   { value: 'scripts', label: 'Scripts', icon: ScrollText },
   { value: 'profiles', label: 'Profiles', icon: UserRound },
+  { value: 'calendar', label: 'Calendar', icon: CalendarDays },
 ] as const;
 
 export default function SettingsPage() {
@@ -131,6 +133,9 @@ export default function SettingsPage() {
             </TabsContent>
             <TabsContent value="profiles">
               <ProfileSettings />
+            </TabsContent>
+            <TabsContent value="calendar">
+              <CalendarSettings />
             </TabsContent>
           </Tabs>
         </div>

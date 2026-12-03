@@ -41,6 +41,7 @@ pub(crate) use perf_trace;
 // Declare audio module
 pub mod api;
 pub mod audio;
+pub mod calendar;
 pub mod config;
 pub mod console_utils;
 pub mod copilot;
@@ -693,6 +694,7 @@ pub fn run() {
 
             // Meeting Copilot (Phase 4): live help from the `claude` CLI.
             copilot::service::setup(_app.handle());
+            calendar::service::setup(_app.handle());
 
             Ok(())
         })
@@ -793,6 +795,13 @@ pub fn run() {
             copilot::service::copilot_ask,
             copilot::service::copilot_close_ask,
             copilot::service::copilot_check_health,
+            calendar::service::calendar_get_status,
+            calendar::service::calendar_save_client,
+            calendar::service::calendar_connect,
+            calendar::service::calendar_disconnect,
+            calendar::service::calendar_list_events,
+            calendar::service::calendar_pick_event,
+            calendar::service::calendar_clear_next_meeting,
             copilot::context_commands::copilot_context_get,
             copilot::context_commands::copilot_context_select,
             copilot::context_commands::copilot_profile_read,

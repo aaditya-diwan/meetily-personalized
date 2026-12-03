@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -8,6 +9,7 @@ import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateCon
 import { storageService } from '@/services/storageService';
 import { transcriptService } from '@/services/transcriptService';
 import { isScratchSession, shouldSaveMeeting } from '@/lib/meetingContext';
+import { recordingInto, setRecordingInto } from '@/lib/calendar';
 
 interface UseRecordingStopReturn {
   handleRecordingStop: (callApi: boolean) => Promise<void>;
@@ -246,11 +248,18 @@ export function useRecordingStop(
         });
 
         try {
+          const pickedMeeting = recordingInto();
           const responseData = await storageService.saveMeeting(
             savedMeetingName || meetingTitle || 'New Meeting',  // PREFER savedMeetingName (backend source)
             freshTranscripts,
-            folderPath
+            folderPath,
+            pickedMeeting?.meeting_id ?? null
           );
+          if (pickedMeeting) {
+            // Recorded: the picked calendar meeting is no longer the next one.
+            setRecordingInto(null);
+            invoke('calendar_clear_next_meeting').catch(() => undefined);
+          }
 
           const meetingId = responseData.meeting_id;
           if (!meetingId) {
