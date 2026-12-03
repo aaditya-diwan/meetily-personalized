@@ -15,6 +15,7 @@ import {
 } from '@/lib/overlay'
 import { ScriptPanel } from '@/components/overlay/ScriptPanel'
 import { TranscriptPanel } from '@/components/overlay/TranscriptPanel'
+import { SuggestionsPanel } from '@/components/overlay/SuggestionsPanel'
 
 const TAB_LABELS: Record<OverlayTab, { label: string; hint: string }> = {
   suggestions: { label: 'Suggestions', hint: 'Ctrl+Alt+1' },
@@ -22,7 +23,6 @@ const TAB_LABELS: Record<OverlayTab, { label: string; hint: string }> = {
   transcript: { label: 'Transcript', hint: 'Ctrl+Alt+3' },
 }
 
-const SUGGESTIONS_EMPTY_TEXT = 'Suggestions will appear here during a meeting.'
 
 const TONE_CLASS = {
   ok: 'text-emerald-300',
@@ -33,6 +33,7 @@ const TONE_CLASS = {
 export default function OverlayPage() {
   const [tab, setTab] = useState<OverlayTab>('suggestions')
   const [state, setState] = useState<OverlayState | null>(null)
+  const [unread, setUnread] = useState(false)
 
   const refresh = useCallback(() => {
     invoke<OverlayState>('overlay_get_state')
@@ -107,20 +108,19 @@ export default function OverlayPage() {
               }`}
             >
               {TAB_LABELS[value].label}
+              {value === 'suggestions' && unread && tab !== 'suggestions' && (
+                <span className="ml-1 inline-block h-[0.5em] w-[0.5em] rounded-full bg-sky-400 align-middle" aria-label="New suggestion" />
+              )}
             </button>
           ))}
         </div>
 
-        {/* Content. The script and transcript panels stay mounted so script hotkeys, scroll
-            positions and the live transcript survive switching tabs. */}
+        {/* Content. All panels stay mounted so replies, script hotkeys, scroll positions and
+            the live transcript survive switching tabs. */}
         <div className="min-h-0 flex-1" role="tabpanel">
+          <SuggestionsPanel active={tab === 'suggestions'} onUnreadChange={setUnread} />
           <ScriptPanel active={tab === 'script'} />
           <TranscriptPanel active={tab === 'transcript'} />
-          {tab === 'suggestions' && (
-            <div className="h-full overflow-y-auto px-3 py-3 leading-relaxed">
-              <p className="text-white/50">{SUGGESTIONS_EMPTY_TEXT}</p>
-            </div>
-          )}
         </div>
 
         {/* Resize grip */}
