@@ -109,6 +109,8 @@ tauri-plugin-process = "2.3.0"
 # Desktop-only single instance guard
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "=2.3.7"
+# Overlay hotkeys (Phase 1). 2.4.x needs Tauri 2.12; this fork is on 2.11.1.
+tauri-plugin-global-shortcut = "=2.3.1"
 
 # macOS-specific dependencies with Metal GPU acceleration
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -124,6 +126,9 @@ futures-channel = "0.3.31"
 [target.'cfg(target_os = "windows")'.dependencies]
 ort = { version = "2.0.0-rc.10", features = ["load-dynamic"] }
 futures-channel = "0.3.31"
+# Overlay window styles, no-activate show and capture-protection readback (Phase 1).
+# Same version tauri 2.11 uses, so `WebviewWindow::hwnd()` types match.
+windows = { version = "=0.61.3", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 # Linux-specific dependencies
 [target.'cfg(target_os = "linux")'.dependencies]

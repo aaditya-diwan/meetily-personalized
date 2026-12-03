@@ -69,6 +69,18 @@
                             ]
                         }
                     ]
+                },
+                {
+                    "identifier": "overlay",
+                    "description": "Copilot overlay: listen to events, drag and resize itself. Nothing else.",
+                    "windows": [
+                        "overlay"
+                    ],
+                    "permissions": [
+                        "core:event:default",
+                        "core:window:allow-start-dragging",
+                        "core:window:allow-start-resize-dragging"
+                    ]
                 }
             ]
         }

@@ -19,6 +19,7 @@ import { OnboardingFlow } from '@/components/onboarding'
 import { DownloadProgressToastProvider } from '@/components/shared/DownloadProgressToast'
 import { UpdateCheckProvider } from '@/components/UpdateCheckProvider'
 import { RecordingPostProcessingProvider } from '@/contexts/RecordingPostProcessingProvider'
+import { usePathname } from 'next/navigation'
 
 
 const sourceSans3 = Source_Sans_3({
@@ -34,6 +35,20 @@ export default function RootLayout({
 }: {
   children: React.ReactNode
 }) {
+  // The copilot overlay is its own window: a bare transparent page, without the main app's
+  // providers, sidebar or onboarding (those would duplicate state and listeners).
+  const isOverlay = usePathname()?.startsWith('/overlay') ?? false
+
+  return (
+    <html lang="en" className={isOverlay ? 'overlay-root' : undefined}>
+      <body className={`${sourceSans3.variable} font-sans antialiased`}>
+        {isOverlay ? children : <AppShell>{children}</AppShell>}
+      </body>
+    </html>
+  )
+}
+
+function AppShell({ children }: { children: React.ReactNode }) {
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [onboardingCompleted, setOnboardingCompleted] = useState(false)
 
@@ -97,8 +112,7 @@ export default function RootLayout({
   }
 
   return (
-    <html lang="en">
-      <body className={`${sourceSans3.variable} font-sans antialiased`}>
+    <>
           <RecordingStateProvider>
             <TranscriptProvider>
               <ConfigProvider>
@@ -130,7 +144,6 @@ export default function RootLayout({
           </RecordingStateProvider>
 
         <Toaster position="bottom-center" richColors closeButton />
-      </body>
-    </html>
+    </>
   )
 }

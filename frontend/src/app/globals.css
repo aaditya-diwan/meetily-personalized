@@ -180,3 +180,9 @@
     scrollbar-color: #d1d5db transparent;
   }
 }
+
+/* Copilot overlay window: transparent page so only the glass panel shows. */
+html.overlay-root,
+html.overlay-root body {
+  background: transparent !important;
+}
