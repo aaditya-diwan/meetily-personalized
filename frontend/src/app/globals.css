@@ -186,3 +186,78 @@ html.overlay-root,
 html.overlay-root body {
   background: transparent !important;
 }
+
+/* Copilot replies (Phase 6b): inline code, and syntax colours for highlight.js classes
+   added by rehype-highlight. Dark palette for the overlay's dark glass panel. */
+.reply-markdown :not(pre) > code {
+  border-radius: 0.25em;
+  background: rgb(255 255 255 / 0.1);
+  padding: 0 0.25em;
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.9em;
+}
+.reply-code pre,
+.reply-code code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+}
+.reply-code .hljs-keyword,
+.reply-code .hljs-doctag,
+.reply-code .hljs-template-tag,
+.reply-code .hljs-template-variable,
+.reply-code .hljs-type,
+.reply-code .hljs-variable.language_ {
+  color: #ff7b72;
+}
+.reply-code .hljs-title,
+.reply-code .hljs-title.class_,
+.reply-code .hljs-title.function_ {
+  color: #d2a8ff;
+}
+.reply-code .hljs-attr,
+.reply-code .hljs-attribute,
+.reply-code .hljs-literal,
+.reply-code .hljs-meta,
+.reply-code .hljs-number,
+.reply-code .hljs-operator,
+.reply-code .hljs-variable,
+.reply-code .hljs-selector-attr,
+.reply-code .hljs-selector-class,
+.reply-code .hljs-selector-id {
+  color: #79c0ff;
+}
+.reply-code .hljs-string,
+.reply-code .hljs-regexp,
+.reply-code .hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+.reply-code .hljs-built_in,
+.reply-code .hljs-symbol {
+  color: #ffa657;
+}
+.reply-code .hljs-comment,
+.reply-code .hljs-code,
+.reply-code .hljs-formula {
+  color: #8b949e;
+  font-style: italic;
+}
+.reply-code .hljs-name,
+.reply-code .hljs-quote,
+.reply-code .hljs-selector-tag,
+.reply-code .hljs-selector-pseudo {
+  color: #7ee787;
+}
+.reply-code .hljs-section {
+  color: #79c0ff;
+  font-weight: 600;
+}
+.reply-code .hljs-bullet {
+  color: #f2cc60;
+}
+.reply-code .hljs-addition {
+  color: #aff5b4;
+  background: rgb(46 160 67 / 0.15);
+}
+.reply-code .hljs-deletion {
+  color: #ffdcd7;
+  background: rgb(248 81 73 / 0.15);
+}

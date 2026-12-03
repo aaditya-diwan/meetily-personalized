@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { Loader2, Send } from 'lucide-react'
@@ -16,6 +16,8 @@ import {
   healthMessage,
 } from '@/lib/copilot'
 import type { ContextOverview } from '@/lib/meetingContext'
+import { WRAP_CODE_KEY, parseWrapPreference } from '@/lib/codeBlocks'
+import { ReplyMarkdown } from './ReplyMarkdown'
 
 const TONE_CLASS = { ok: 'text-emerald-300', warn: 'text-amber-300', danger: 'text-red-300' } as const
 
@@ -29,6 +31,7 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
   const [askOpen, setAskOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [profile, setProfile] = useState<string | null>(null)
+  const [wrapCode, setWrapCode] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const activeRef = useRef(active)
   activeRef.current = active
@@ -63,6 +66,25 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
     return () => {
       unlisteners.forEach(unlisten => unlisten.then(fn => fn()))
     }
+  }, [])
+
+  // Long code lines scroll sideways unless wrapping was turned on (kept across sessions).
+  useEffect(() => {
+    try {
+      setWrapCode(parseWrapPreference(localStorage.getItem(WRAP_CODE_KEY)))
+    } catch {
+      // Storage unavailable: keep the default.
+    }
+  }, [])
+  const toggleWrap = useCallback(() => {
+    setWrapCode(current => {
+      try {
+        localStorage.setItem(WRAP_CODE_KEY, String(!current))
+      } catch {
+        // Storage unavailable: the choice lasts until the overlay reloads.
+      }
+      return !current
+    })
   }, [])
 
   // Opening the tab clears the badge.
@@ -159,7 +181,7 @@ export function SuggestionsPanel({ active, onUnreadChange }: { active: boolean; 
                 {item.status === 'streaming' && <Loader2 className="h-[1em] w-[1em] animate-spin" aria-hidden />}
                 {item.question}
               </p>
-              {item.text && <p className="whitespace-pre-wrap">{item.text}</p>}
+              {item.text && <ReplyMarkdown text={item.text} wrapCode={wrapCode} onToggleWrap={toggleWrap} />}
               {item.status === 'failed' && item.failure && (
                 <p className="text-[0.85em] text-red-300">{failureMessage(item.failure)}</p>
               )}
