@@ -1,5 +1,2 @@
-pub mod analytics;
+// Telemetry removed in this fork: only inert command stubs remain (see commands.rs).
 pub mod commands;
-
-pub use analytics::*;
-// Don't re-export commands to avoid conflicts - lib.rs will import directly

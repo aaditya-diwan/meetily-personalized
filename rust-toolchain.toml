@@ -1,0 +1,7 @@
+# Matches upstream CI (dtolnay/rust-toolchain@1.99.1).
+# Rust 1.100's Cargo build-dir layout breaks ort-sys 2.0.0-rc.10's copy-dylibs
+# build step; see MEETING_COPILOT_PLAN.md decisions log.
+[toolchain]
+channel = "1.99.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc"]

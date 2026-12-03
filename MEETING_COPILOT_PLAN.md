@@ -1,0 +1,311 @@
+# Meeting Copilot — build plan for a Meetily fork
+
+Hand this file to Claude Code in the root of your Meetily fork. `CLAUDE.md` holds the working rules (red–green TDD, verification gate, don't-break-it rules). Suggested first message:
+
+> Read `CLAUDE.md`, `AGENTS.md` and `MEETING_COPILOT_PLAN.md`. Do Phase 0 only. Stop when its acceptance checks are done and report exactly what ran, what passed, and what you could not test.
+
+Then ask for one phase at a time. Each phase ends with a review stop.
+
+---
+
+## 1. What we are building
+
+A personal Windows app, built on Meetily, that sits invisibly over browser meetings (Meet, Teams web, Zoom web). It shows my script, shows a live transcript, and suggests what to say when I press a hotkey. It is for my use only, English only, and uses my own Claude subscription through the official `claude` CLI, with no API key.
+
+**Target machine:** Windows 11 laptop, AMD Ryzen 7 7840HS (8 cores / 16 threads), 15 GB RAM, NVIDIA RTX 4060 Laptop GPU. The monitor count varies (one or two).
+
+### Product decisions (fixed — do not change without asking)
+
+| Area | Decision |
+| --- | --- |
+| Fork strategy | Hard fork: never merge upstream Meetily. Unused features are removed, not hidden |
+| Meetings | Internal team meetings and presentations from a script |
+| Overlay | One free-floating, draggable window that remembers its position; dark, semi-transparent with adjustable opacity; always clickable (no click-through) |
+| Overlay focus | Never steals focus: clicking, dragging and scrolling leave keyboard focus in the browser. Only the ask box takes focus, and it returns focus on Enter/Esc |
+| Overlay tabs | Suggestions, Script, Transcript; one shown at a time, switched by hotkey |
+| Invisibility | Excluded from screen capture; hidden from the taskbar and Alt-Tab; must survive a full-screen share on any monitor |
+| Safety | Status icon showing capture protection is active; panic-hide hotkey |
+| Suggestions | Hotkey only (no auto-trigger). The suggest hotkey always proposes **my best next point to say** (it doesn't try to answer the last question; that's what the ask box is for). Sends the last 2–3 min of transcript plus the meeting's files and the selected profile. Answer = one ready-to-say sentence + supporting bullets. Suggestions scroll within the session and are never saved |
+| Ask box | Small input box for typing a question during the meeting |
+| Grounding | My files first, then Claude's general knowledge |
+| Profiles | Several "about me" profiles (.md); pick one per meeting |
+| Model | Haiku / Sonnet / Opus, selectable at any time. A switch restarts the Claude session on the new model, carrying over the profile, files, current transcript window and the last few questions/suggestions |
+| Claude CLI isolation | Fully isolated: empty temp working dir, no tools, no MCP servers, no CLAUDE.md/hooks/plugins, custom system prompt, session persistence off. Nothing from the copilot lands in `~/.claude` |
+| Hotkey while on Script tab | Suggestions tab shows a badge; the view stays on the script |
+| Hotkey scope | Show/hide overlay and panic-hide are always registered. All other hotkeys are registered only while the overlay is visible |
+| Usage limit hit | Clear notice; suggestions pause; script and transcript keep working |
+| Script tab | .md files only; steady auto-scroll (speed + pause by hotkey) and manual hotkey scroll; heading jump list |
+| Transcript tab | Live scrolling panel, labelled "Me" (microphone) and "Others" (system audio). Segments where the dominant source changes are split into separate turns |
+| Recording | Starts and stops only by button or hotkey |
+| After a meeting | Save the full transcript only: **no audio files**, no AI summary, action items or email. Transcripts can be viewed in the app and manually exported to .md |
+| Main window | Cut down to: meeting list + transcript viewer (with export), calendar picker, library (scripts, context files, profiles), settings (hotkeys, audio, model, overlay). Meetily's summaries, notes editor, other LLM providers and licensing are removed |
+| Calendar | One Google account, read-only. I pick the meeting in the app and attach .md files |
+| Files | Scripts, context files and profiles are copied into a reusable in-app library (app-data). Each meeting picks from the library |
+| Recurring meetings | Each occurrence starts clean (nothing attached; re-pick from the library) |
+| Unplanned calls | Scratch session: transcribe and suggest, save nothing (including no Claude session history) |
+| Storage | Local only. At 30 days the whole meeting record is deleted (transcript, title, time, attendees, file links). Library files are kept. Manually exported .md files are outside retention |
+| Hotkeys | Sensible defaults that avoid browser and Meet/Teams/Zoom shortcuts; all remappable |
+| App | Starts with Windows and lives in the system tray |
+| Transcription | Local **Parakeet** (`parakeet-tdt-0.6b-v3-int8`) on **CPU**. GPU is added only if Phase 0 measurements show real lag or CPU pressure |
+
+---
+
+## 2. Decisions log
+
+Every approved change to §1 is recorded here, newest first.
+
+| Date | Decision | Reason |
+| --- | --- | --- |
+| 2026-12-03 | Telemetry: delete the PostHog client and the `posthog-rs` crate, but keep the 25 `analytics::commands` Tauri commands as inert no-ops until 0b | Removes every analytics network path without touching the ~30 frontend callers, the consent UI or `recording_commands.rs` in Phase 0. Phase 0b deletes the stubs together with their callers |
+| 2026-12-03 | Use LLVM 19.1.7 (not the latest, 23.x) for libclang | `whisper-rs-sys` 0.11.1 uses bindgen 0.69.5, which generates opaque structs (`whisper_full_params { _address: u8 }`) with libclang 23, even though clang 23 parses the headers without errors. LLVM 19.1.7 generates full bindings |
+| 2026-12-03 | Pin Rust to 1.99.1 via a root `rust-toolchain.toml` (with clippy, rustfmt) | Matches upstream CI (`dtolnay/rust-toolchain@1.99.1`). On Rust 1.100.1, Cargo's new build-dir layout makes `ort-sys` 2.0.0-rc.10's `copy-dylibs` build step panic (`build.rs:126`, path not found) |
+| 2026-12-03 | Stage ONNX Runtime 1.22.0 manually from the NuGet package `Microsoft.ML.OnnxRuntime` 1.22.0 into git-ignored `src-tauri/binaries/onnxruntime/` | `github.com/microsoft/onnxruntime` (repo, API and releases) returns 404, so `build/onnxruntime.rs` can't download. The three NuGet files match the build script's pinned sizes and SHA-256 exactly, and the build script re-verifies them; no code change |
+| 2026-12-03 | Transcription: Parakeet on CPU instead of Whisper `large-v3-turbo` on CUDA | Parakeet is already Meetily's default and English-only fits the scope. The CUDA Toolkit isn't installed. On a 7840HS, latency is dominated by VAD end-of-speech and Claude, not STT. GPU would keep the dGPU awake (heat, battery). Revisit if the Phase 0 measurements are bad |
+| 2026-12-03 | No audio files; transcripts only | "Save transcript only" is the product intent. Overrides AGENTS.md's "preserve mixed recording output" for this fork. The VAD → transcription path is still preserved |
+| 2026-12-03 | Hard fork; strip unused Meetily features | No upstream merges planned, so removal beats hiding |
+| 2026-12-03 | Claude CLI fully isolated, no session persistence | Avoids loading personal plugins/MCP/hooks (slow, and could act on accounts), and keeps prompts/transcripts out of `~/.claude` (retention + scratch rules) |
+| 2026-12-03 | Suggest hotkey = "next point" always | Typed questions go through the ask box |
+| 2026-12-03 | Non-hotkey global shortcuts are active only while the overlay is visible | Avoid hijacking key combos in other apps all day |
+| 2026-12-03 | Overlay is non-activating | Clicking it must not take focus from Meet/Teams/Zoom (their mute shortcuts depend on focus) |
+| 2026-12-03 | Me/Others: split segments at source switch points | Short interjections would be mislabelled by whole-segment dominance |
+| 2026-12-03 | Retention deletes the whole meeting record | Nothing about a meeting outlives 30 days except library files and manual exports |
+| 2026-12-03 | Files copied into a reusable library | One-click re-pick for recurring meetings while occurrences still start clean |
+| 2026-12-03 | Model switch restarts the session and carries recent Q&A | Continuity without a per-model session zoo |
+| 2026-12-03 | Phase branches merge into `main` after approval; the next phase branches from `main` | Simple linear history; merge only with an explicit OK |
+| 2026-12-03 | Transcripts in-app + manual .md export | Exports are a deliberate user action, outside retention |
+| 2026-12-03 | Added Phase 0b (strip to copilot core) | Removing summaries/providers/audio-file saving early shrinks the surface every later phase touches |
+
+---
+
+## 3. Facts about Meetily that shape the work
+
+These were checked against the repo on 2026-12-03. Re-verify them before relying on them.
+
+- **App layout:** the app lives in `frontend/`. The UI is Next.js and the native core is Rust/Tauri (`tauri` 2.6.x) in `frontend/src-tauri/`. `backend/` is a legacy archive, so don't touch it.
+- **Repo rules:** `CLAUDE.md` (fork rules) imports `AGENTS.md` (upstream guardrails). Follow both; `CLAUDE.md` lists where this plan overrides `AGENTS.md`.
+- **Transcription runs on mixed audio.** `audio/pipeline.rs` mixes mic and system audio, and the mixed stream goes to VAD and the STT engine (`emit_mixed_window`). The "Me" / "Others" labels therefore need new work (Phase 3).
+- **Default STT is Parakeet.** With no transcript config, `audio/transcription/engine.rs` falls back to Parakeet with `DEFAULT_PARAKEET_MODEL = "parakeet-tdt-0.6b-v3-int8"` (`config.rs`). Parakeet uses ONNX Runtime (`ort` 2.0.0-rc.10) with **only `CPUExecutionProvider`** (`parakeet_engine/model.rs`).
+- **Whisper is still compiled in** (`whisper-rs` 0.13.2). `scripts/auto-detect-gpu.js` picks `cuda` only when `nvidia-smi` exists **and** `CUDA_PATH` is set. Otherwise it builds CPU-only, which is what we want.
+- **A `speaker` column already exists** on `transcripts` (`migrations/20251110000001_add_speaker_field.sql`, intended values `mic` / `system`). The Rust code doesn't populate it. Phase 3 uses it rather than adding a new column.
+- **Claude provider:** there's an existing Anthropic provider (`src/anthropic/`, used by `summary/`) that uses an API key. We add a separate CLI-based client and remove the old one with the other summary providers (Phase 0b).
+- **Telemetry:** analytics use PostHog (`src/analytics/`). `AnalyticsConfig` already defaults to `enabled: false`; Phase 0 must still confirm no PostHog traffic and remove the code path.
+- **Already present:** a tray icon (`tray.rs`), a SQLite database with migrations (`src-tauri/migrations/`), device monitoring (`audio/device_monitor.rs`), and an incremental audio saver (`audio/incremental_saver.rs`, removed or disabled in Phase 0b).
+- **Committed binary:** `frontend/vs_buildtools.exe` is tracked in git. Remove it from the tree (no history rewrite).
+- **Tests:** frontend tests live in `frontend/tests/**` and use `bun:test`. Rust has unit tests across many modules, plus `src-tauri/tests/fixtures`. CI doesn't run tests, so the local verification gate in `CLAUDE.md` is the only check.
+- **Sidecar:** first-run sidecar setup (`cargo build -p llama-helper`, then copy to `src-tauri/binaries/llama-helper-<host-triple>.exe`) is required before dev builds. See `docs/BUILDING.md`.
+- **Toolchain on this machine (re-checked in Phase 0, 2026-12-03):** Node 24.22.1, `claude` 2.1.335, rustup with Rust pinned to 1.99.1 (`rust-toolchain.toml`; 1.100.1 is also installed), VS Build Tools 2022 with VC tools, CMake 3.29.2, Bun 1.4.5, and LLVM **19.1.7** (installed in Phase 0 via winget; bindgen needs `libclang` for `llama-helper` and whisper; newer LLVM breaks whisper's bindgen, see the decisions log). pnpm resolves to **9.15.9** inside `frontend/` through the `packageManager` field (global pnpm is 10.34.5).
+- **ONNX Runtime download is broken upstream:** `build/onnxruntime.rs` fetches from `github.com/microsoft/onnxruntime`, which returns 404. Stage the files by hand (see the decisions log).
+- **Analytics opt-in really sends data:** `AnalyticsConfig::default()` is disabled, but the `init_analytics` command builds its own config with `enabled: true` and a hard-coded PostHog key. It runs only when the user opts in (the default is off).
+
+---
+
+## 4. Ground rules for Claude Code
+
+The full rules are in `CLAUDE.md`. In short:
+
+1. One phase per git branch (`copilot/phase-N-name`), created from `main`. Commit locally only when I say so. Never push. When I approve a phase, ask before merging into `main`.
+2. Red–green–refactor for every behaviour change. Keep logic in pure, tested functions and glue thin.
+3. Run the verification gate before reporting. No new failures or warnings against the baseline.
+4. New features go in new modules where possible: `src-tauri/src/copilot/…` (Rust) and `frontend/src/copilot/…` (UI).
+5. Verify external APIs before using them: the installed Tauri v2 window API, `claude --help` on the installed version, the Google OAuth flow. Check current docs or the installed version, not memory.
+6. Never log transcript text, prompts or Claude replies in release builds.
+7. At the end of each phase, report using the template in `CLAUDE.md`.
+
+---
+
+## 5. Phases
+
+### Phase 0 — Fork baseline
+
+- **Toolchain:** install what's missing: Rust (stable, MSVC target), Visual Studio Build Tools with "Desktop development with C++", CMake, Bun, and pnpm 9.15.9. Ask me before running any installer, and list exactly what was installed.
+- Run `pnpm install --frozen-lockfile`, complete the first-run sidecar setup, and build CPU-only (no `cuda` feature).
+- Make sure Parakeet `parakeet-tdt-0.6b-v3-int8` is downloaded and is the default transcription provider.
+- **Disable telemetry:** remove the PostHog client path so no analytics call can be made, and confirm there is no PostHog traffic.
+- Remove `frontend/vs_buildtools.exe` from the tree (`git rm`, no history rewrite), and make sure no binaries are added (`.gitignore` covers models, sidecar binaries and build output).
+- **Baseline:** run every command in the `CLAUDE.md` verification gate on the untouched code first, and record the results in §7 *Baseline*.
+
+**Acceptance**
+- The app runs from `pnpm run tauri:dev`.
+- A 2-minute test call in Chrome produces a live transcript.
+- **Measured, not assumed:** transcript lag (end of speech → text shown) and CPU % of the app during a Meet call with video. These numbers decide whether GPU work is ever needed.
+- No outbound analytics traffic.
+- The baseline is recorded.
+
+### Phase 0b — Strip to copilot core
+
+- Remove, following the removal rules in `CLAUDE.md`:
+  - summaries and every summary/LLM provider (`summary/`, `anthropic/`, `openai/`, `groq/`, `ollama/`, `openrouter/`, Gemini/custom OpenAI settings)
+  - the notes editor
+  - licensing / pro features
+  - `doodle`
+  - onboarding steps unrelated to the Parakeet model download
+- **Stop saving audio files.** The mixed recording, the incremental saver and the recording post-processing go. Mic and system audio stay in memory only, for VAD → transcription and (later) labelling. **The VAD → transcription path must be unchanged.**
+- Main window skeleton: meeting list and transcript viewer, with **Export to .md** (save dialog).
+- New migrations only. Ask me before any migration that drops existing data.
+- **Open question for this phase:** remove Whisper (`whisper-rs`, `whisper_engine/`) entirely to cut build time and size? Propose an answer and wait for my approval.
+
+**Acceptance**
+- The verification gate is green against the baseline (tests for removed features are removed together with the feature, and listed in the report).
+- A test recording produces a transcript; **no audio file** appears in app-data.
+- A transcript exports to a readable .md file.
+- No network calls to any LLM provider endpoint.
+
+### Phase 1 — Invisible overlay window
+
+- Add a second Tauri window, `overlay`, with these properties:
+  - transparent, frameless, always on top, resizable, draggable;
+  - content-protected (Windows capture exclusion, i.e. `WDA_EXCLUDEFROMCAPTURE` via Tauri's content-protection option);
+  - skips the taskbar and Alt-Tab;
+  - **non-activating:** clicks and drags don't take focus from the browser. Verify how the installed Tauri version supports this (window option or `WS_EX_NOACTIVATE`). Only the ask box (Phase 4) may take focus.
+- Save and restore the overlay's position, size and opacity across restarts and monitor changes. If the saved monitor is gone, move it onto a visible screen. The clamping logic is a pure, tested function.
+- Build a dark glass UI with three tabs (Suggestions / Script / Transcript) and a protection status icon. The icon reads the real state from Rust rather than assuming it.
+- Global hotkeys (Tauri global-shortcut plugin), stored in settings and remappable from the main window:
+  - **always registered:** show/hide overlay, panic-hide
+  - **registered only while the overlay is visible:**
+    - next tab / previous tab, or one key per tab
+    - start/stop transcript
+    - suggest
+    - open ask box
+    - script: auto-scroll toggle, speed up, speed down, scroll up, scroll down, next heading, previous heading
+- When a hotkey can't be registered (taken by another app), show which one failed and why in settings.
+- Propose a default hotkey set and default overlay size and font size for my approval.
+
+**Acceptance (manual, I will run these)**
+- Overlay is invisible in a Chrome full-screen share in Google Meet, Teams web and Zoom web, on each monitor.
+- Overlay is invisible in a Windows screenshot (Win+Shift+S) and in an OBS display capture.
+- Not shown in the taskbar or Alt-Tab.
+- Panic-hide works while the browser has focus.
+- Clicking or dragging the overlay leaves focus in the browser (Meet's mute shortcut still works).
+- With the overlay hidden, the non-global hotkeys work normally in other apps.
+
+### Phase 2 — Script tab
+
+- Import .md files (drag-drop or file picker) by copying them into the app-data **library**. Use Tauri path APIs, not hard-coded paths.
+- Render the Markdown at large, readable sizes with an adjustable font size.
+- Auto-scroll at a configurable speed, with pause/resume. Manual scroll by hotkey.
+- Build a heading jump list from Markdown headings; next/previous heading hotkeys.
+
+**Acceptance**
+- A 10-page .md script scrolls smoothly at a steady speed and responds to every script hotkey while the browser has focus.
+
+### Phase 3 — "Me" / "Others" transcript labels
+
+The goal is to label each transcript turn by speaker role without changing the VAD → transcription path.
+
+- **Approach:** keep the existing mixed VAD → Parakeet path. For each VAD speech segment, compare the mic and system energy over the same time window, which the ring buffer already aligns.
+  - Split the segment at points where the dominant source changes, using a minimum turn length so noise doesn't cause flicker.
+  - Label each piece Me (mic) or Others (system).
+  - The labelling and splitting logic is a pure function, tested with synthetic signals.
+- Store the label in the **existing `transcripts.speaker` column** (`mic` / `system`). If the schema needs more (e.g. a turn index), add a new migration. Don't edit old migrations.
+- Show the labels in the Transcript tab, the transcript viewer and the .md export.
+- Add a settings note saying headphones give the most accurate labels. With laptop speakers, the mic picks up other people.
+- If energy labelling proves unreliable in testing, stop and report back before trying per-source transcription.
+
+**Acceptance**
+- In a test call with headphones, at least 9 of 10 turns are labelled correctly.
+- Transcription quality and latency are unchanged compared with the Phase 0 measurement, and still no audio file is written.
+
+### Phase 4 — Claude via the CLI (live help)
+
+- Add a new Rust module `copilot/claude_cli`. It starts the user's installed `claude` CLI in non-interactive, streaming JSON mode as one long-lived session per meeting, so each hotkey doesn't pay startup time.
+  - **Isolation (fixed decision):** run it from an empty temporary working directory, with:
+    - no tools
+    - no MCP servers (strict/empty MCP config)
+    - no CLAUDE.md, settings, hooks or plugins from the user's profile
+    - a custom system prompt
+    - session persistence off
+
+    Confirm each flag against `claude --help` on the installed version (2.1.335 at time of writing). If one doesn't exist, stop and report.
+  - Pass the selected model. A model switch restarts the session and re-sends the profile, files, current transcript window and the last few Q&A pairs.
+  - Never ask for or store an API key.
+- **Health check:** before a meeting starts, check that `claude` is on PATH, logged in, and responds to a short ping. Show the result in the overlay. Restart the session automatically if it dies.
+- **Prompt builder:** selected profile + this meeting's attached files + the last 2–3 minutes of labelled transcript. On the first message of a session, send the profile and files once; later messages send only the new transcript window and the question.
+- **Suggest hotkey:** always asks for my best **next point** to say.
+- **Output contract:** one ready-to-say sentence, then 2–4 supporting bullets. Use files first and general knowledge after. Stream the reply into the Suggestions tab. Suggestions are kept for the session only, never saved.
+- **Ask box:** hotkey opens the input and focuses it. On Enter, send the question with the same context. On Esc, close it and give focus back to the previous window.
+- **Badge:** if a suggestion arrives while the Script or Transcript tab is showing, badge the Suggestions tab and don't switch tabs.
+- **Usage limit:** detect the CLI's rate-limit or usage-limit errors and show a clear notice. Script and transcript keep working.
+- Add a model picker (Haiku / Sonnet / Opus) in the overlay. It takes effect on the next request.
+- **Tests:** use a fake `claude` executable and synthetic stream-JSON fixtures. Automated tests never call the real CLI.
+
+**Acceptance**
+- First suggestion appears within a few seconds on Haiku.
+- Killing the `claude` process mid-meeting recovers on the next hotkey.
+- The usage-limit notice can be triggered with a simulated error.
+- After a meeting, nothing new from the copilot exists under `~/.claude/projects`.
+
+### Phase 5 — Profiles and meeting context
+
+- Profiles are named .md files in the library, managed in settings: create, edit, delete, and set a default.
+- Each meeting has a selected profile plus context .md files picked from the library.
+- Scratch session: a one-click mode that transcribes and suggests, then writes nothing to the database, app-data or `~/.claude` when it ends.
+
+**Acceptance**
+- Switching the profile changes the suggestions.
+- After a scratch session, nothing new exists in the DB, the app-data folders or `~/.claude/projects`.
+
+### Phase 6 — Google Calendar (read-only)
+
+- Use OAuth 2.0 for desktop apps with a loopback redirect, scope `calendar.readonly`, and one account. Store the refresh token in Windows Credential Manager (e.g. the `keyring` crate), never in SQLite or plain files.
+- Show upcoming events (today plus the next 7 days) in the main window. Picking one creates a meeting record with the event's title, time and attendees.
+- Recurring events: each occurrence is its own meeting, and nothing carries over.
+- I'll create the Google Cloud OAuth client myself. Document the steps and read the client ID from config.
+
+**Acceptance**
+- After a one-time sign-in, events appear.
+- Revoking access in my Google account shows a clean "reconnect" message.
+
+### Phase 7 — Retention and startup
+
+- 30-day auto-delete of the **whole meeting record** (transcript, title, time, attendees, file links), run at startup and once a day. Library files (scripts, context files, profiles) are never auto-deleted. Manually exported .md files are outside the app's control.
+- Start with Windows (Tauri autostart plugin), into the tray, with the overlay hidden. Parakeet loads at startup so the pre-meeting checklist shows it ready.
+- Confirm nothing from the removed summary features remains reachable (it should already be gone after Phase 0b).
+
+**Acceptance**
+- With the clock set forward 31 days, old meetings are removed and library files remain. Retention date maths is unit-tested; the clock test is the manual confirmation.
+- The app launches to the tray after a reboot.
+
+### Phase 8 — Reliability hardening
+
+- Audio device changes (headset plugged in or out, Bluetooth switch): reconnect automatically using the existing device monitor.
+- A "Not hearing anything" warning in the overlay after N seconds of silence on both sources while recording.
+- A pre-meeting checklist in the overlay covering: protection active, mic OK, system audio OK, `claude` healthy, Parakeet model loaded.
+- Pin the tested `claude` CLI version in docs, and warn if the installed version differs.
+
+**Acceptance**
+- Unplugging and replugging a headset during a call doesn't stop the transcript for more than a few seconds.
+
+---
+
+## 6. Out of scope
+
+- AI summaries, action items, follow-up emails
+- Languages other than English
+- Automatic suggestions without a hotkey
+- Saving meeting audio
+- Cloud speech-to-text, cloud storage or sync
+- Multi-user support, sharing, any API-key billing
+- Merging upstream Meetily releases
+- macOS or Linux
+
+## 7. Baseline (filled in by Phase 0)
+
+| Command | Result on untouched code | Pre-existing failures / warnings |
+| --- | --- | --- |
+| `cargo fmt --check` | **Fails** (exit 1) | Pre-existing drift: 1,343 hunks in 109 of 210 `.rs` files. Don't reformat untouched code |
+| `cargo clippy --all-targets` | **Fails** (exit 101): `lib` (1 error) and `lib test` (4 errors) | 4 pre-existing deny-level errors: `inherent_to_string_shadow_display` (`audio/capture/backend_config.rs:55`, the one `lib` error), `absurd_extreme_comparisons` (`audio/system_audio_commands.rs:125`), `unused_io_amount` ×2 (`whisper_engine/whisper_engine.rs:1470`, `:1670`). Warnings: build script 3, lib 150, lib test 168 (147 shared with lib). Top lints: `useless_borrows_in_formatting` 18, `incompatible_msrv` 15, `field_reassign_with_default` 11, `module_inception` 10 |
+| `cargo test` | **Fails** as-is: lib 294 passed, 7 failed, 2 ignored; later targets don't run | The 7 `audio::vad::tests::*` failures are environmental: Windows 11's `System32\onnxruntime.dll` (1.17) shadows the bundled 1.22. With `ORT_DYLIB_PATH=<src-tauri>\binaries\onnxruntime\onnxruntime.dll` and `--no-fail-fast`: lib **301 passed, 0 failed, 2 ignored**; `main.rs` 0 tests; doc-tests 1 passed. Later phases compare against this ORT_DYLIB_PATH run |
+| `bun test` | Pass: 65 pass, 0 fail, 222 `expect()`s, 15 files | None |
+| `pnpm run lint` | **Can't run** | No ESLint config and no `eslint` dependency, so `next lint` opens its interactive setup prompt and exits 1 |
+| `pnpm exec tsc --noEmit` | Pass (exit 0, no output) | None |
+| Transcript lag (Meet call) | Parakeet CPU inference: **~360 ms per segment** (5,039 ms / 14 segments; mean segment 3.1 s, max 9.25 s, about 0.11× real time). Queue depth never above 1; 0 failures; 0 dropped mic/system samples. End-to-end (end of speech → text shown): *stopwatch median pending* | 2026-12-03, a 2 min 10 s Chrome test call, debug build (`tauri:dev`, CPU-only). Taken from the worker's `processing_ms` / `completed`. End-to-end also includes VAD's end-of-speech wait |
+| App CPU % (Meet call with video) | Whole app (`meetily.exe` + WebView2 children), as % of all 16 threads: **avg 9.1%, peak 31%**. `meetily.exe` alone: avg 6.0%, peak 28%. Idle after stopping: 0–3% | 31 samples at 2 s intervals while recording; the script started about 1 min after recording began. Spikes line up with Parakeet inference bursts. Debug build, so release numbers should be lower. Script: `target/phase0-logs/measure-cpu.ps1` (git-ignored) |
+
+Toolchain for this baseline: Rust 1.99.1 (`rust-toolchain.toml`), LLVM 19.1.7, pnpm 9.15.9, Bun 1.4.5, Node 24.22.1, MSVC 14.44 (VS Build Tools 2022), CMake 3.31 (`C:\Program Files\CMake`, used by the whisper build; `cmake` on PATH is Strawberry Perl's 3.29.2). All commands were run on 2026-12-03 on the untouched upstream code (`2166bc6`) plus only the toolchain pin and the staged ONNX Runtime.
+
+## 8. Open questions to confirm with me when reached
+
+1. Default hotkey set: propose one in Phase 1 for me to approve.
+2. Overlay default size and font size: propose them in Phase 1.
+3. Remove Whisper entirely? Propose an answer in Phase 0b.
+4. GPU acceleration for Parakeet: decide only if the Phase 0 measurements are bad.
