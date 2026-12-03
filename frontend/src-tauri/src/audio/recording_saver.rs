@@ -17,6 +17,26 @@ pub struct TranscriptSegment {
     pub display_time: String,  // Formatted time for display like "[02:15]"
     pub confidence: f32,
     pub sequence_id: u64,
+    /// Meeting Copilot: "mic" (Me) or "system" (Others). Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
+}
+
+impl TranscriptSegment {
+    /// The segment saved for one live `transcript-update`.
+    pub fn from_update(update: &crate::audio::transcription::TranscriptUpdate) -> Self {
+        Self {
+            id: format!("seg_{}", update.sequence_id),
+            text: update.text.clone(),
+            audio_start_time: update.audio_start_time,
+            audio_end_time: update.audio_end_time,
+            duration: update.duration,
+            display_time: update.timestamp.clone(), // Use wall-clock timestamp for display
+            confidence: update.confidence,
+            sequence_id: update.sequence_id,
+            speaker: update.speaker.clone(),
+        }
+    }
 }
 
 /// Meeting metadata structure
@@ -133,6 +153,7 @@ impl RecordingSaver {
             display_time: "[00:00]".to_string(),
             confidence: 1.0,
             sequence_id: 0,
+            speaker: None,
         };
         self.add_transcript_segment(segment);
     }
@@ -320,6 +341,34 @@ impl Default for RecordingSaver {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn saved_segments_keep_the_speaker_and_old_files_still_load() {
+        let update = crate::audio::transcription::TranscriptUpdate {
+            text: "synthetic".to_string(),
+            timestamp: "10:00:00".to_string(),
+            source: "Audio".to_string(),
+            sequence_id: 7,
+            chunk_start_time: 1.5,
+            is_partial: false,
+            confidence: 0.9,
+            audio_start_time: 1.5,
+            audio_end_time: 3.0,
+            duration: 1.5,
+            speaker: Some("system".to_string()),
+        };
+        let segment = TranscriptSegment::from_update(&update);
+        assert_eq!(segment.id, "seg_7");
+        assert_eq!(segment.speaker.as_deref(), Some("system"));
+        let json = serde_json::to_value(&segment).unwrap();
+        assert_eq!(json["speaker"], "system");
+
+        // transcripts.json written before Phase 3 has no speaker field.
+        let old = r#"{"id":"seg_1","text":"t","audio_start_time":0.0,"audio_end_time":1.0,
+            "duration":1.0,"display_time":"[00:00]","confidence":1.0,"sequence_id":1}"#;
+        let loaded: TranscriptSegment = serde_json::from_str(old).unwrap();
+        assert_eq!(loaded.speaker, None);
+    }
 
     fn entries_under(dir: &Path, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap() {

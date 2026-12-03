@@ -10,6 +10,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { indexedDBService, MeetingMetadata, StoredTranscript } from '@/services/indexedDBService';
 import { storageService } from '@/services/storageService';
 import { toast } from 'sonner';
+import { parseSpeaker } from '@/lib/speaker';
 
 export interface UseTranscriptRecoveryReturn {
   recoverableMeetings: MeetingMetadata[];
@@ -113,6 +114,7 @@ export function useTranscriptRecovery(): UseTranscriptRecoveryReturn {
         audio_start_time: (t as any).audio_start_time,
         audio_end_time: (t as any).audio_end_time,
         duration: (t as any).duration,
+        speaker: parseSpeaker((t as any).speaker),
       }));
 
       // 6. Save to backend database using existing save utilities
